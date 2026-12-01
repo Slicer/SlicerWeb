@@ -1,10 +1,10 @@
 # Publish a SlicerWeb application. The repositories of applications call this workflow
-# (docs/extensions.md): that of the published application, https://lassoan.github.io/slicerweb-app/
-# (lassoan/slicerweb-app), and others. Each says which extensions its build has, and its
+# (docs/extensions.md): that of the published application, https://slicer.github.io/slicerweb-app/
+# (Slicer/slicerweb-app), and others. Each says which extensions its build has, and its
 # "Publish app" workflow calls this one: the runtime then comes from a release of that repository,
 # and the site goes where it says - a branch of that repository itself, deploy/<channel>.
 #
-# A change of the web application here (a push to web/) publishes lassoan/slicerweb-app again
+# A change of the web application here (a push to web/) publishes Slicer/slicerweb-app again
 # straight away, with the runtime of its runtime-latest release, to its branch deploy/latest (where
 # GitHub Pages serves it from). That needs a way to write to it: the secret SLICERWEB_APP_KEY, the
 # private half of a deploy key of that repository, or else SLICERWEB_APP_TOKEN, a token that may
@@ -53,7 +53,7 @@ on:
       slicerwebRepository:
         description: SlicerWeb repository whose web application is built
         type: string
-        default: lassoan/SlicerWeb
+        default: Slicer/SlicerWeb
       slicerwebRef:
         description: Branch, tag or commit of it
         type: string
@@ -73,7 +73,7 @@ on:
   workflow_dispatch:
     inputs:
       runtime:
-        description: Release of lassoan/slicerweb-app holding the runtime wheels
+        description: Release of Slicer/slicerweb-app holding the runtime wheels
         default: runtime-latest
       slicerwebRef:
         description: Commit of SlicerWeb whose web application is built (the one the runtime was built from; publish_runtime.py gives it)
@@ -86,15 +86,15 @@ on:
 # A newer build of a site replaces one still being published to the same place; builds of other
 # places - another channel of an application (deploy/latest, deploy/stable) - go on side by side.
 concurrency:
-  group: publish-app-${{ inputs.appRepository || 'lassoan/slicerweb-app' }}-${{ inputs.appBranch || 'deploy/latest' }}
+  group: publish-app-${{ inputs.appRepository || 'Slicer/slicerweb-app' }}-${{ inputs.appBranch || 'deploy/latest' }}
   cancel-in-progress: true
 
 env:
   # Called by an application: where it says (its own repository unless it names another). Run here (a
-  # push to web/): lassoan/slicerweb-app, its latest channel.
-  APP_REPOSITORY: ${{ inputs.appRepository || 'lassoan/slicerweb-app' }}
+  # push to web/): Slicer/slicerweb-app, its latest channel.
+  APP_REPOSITORY: ${{ inputs.appRepository || 'Slicer/slicerweb-app' }}
   APP_BRANCH: ${{ inputs.appBranch || 'deploy/latest' }}
-  RUNTIME_REPOSITORY: ${{ inputs.runtimeRepository || (inputs.appRepository && github.repository) || 'lassoan/slicerweb-app' }}
+  RUNTIME_REPOSITORY: ${{ inputs.runtimeRepository || (inputs.appRepository && github.repository) || 'Slicer/slicerweb-app' }}
   RUNTIME_RELEASE: ${{ inputs.runtime || 'runtime-latest' }}
   SLICERWEB_WHEELS: ${{ github.workspace }}/runtime/wheels
   SLICERWEB_EXTENSIONS: ${{ github.workspace }}/runtime/extensions
@@ -202,7 +202,7 @@ jobs:
           cat > README.md <<READ
           # ${APP_REPOSITORY##*/}
 
-          The published [SlicerWeb](https://github.com/lassoan/SlicerWeb) application.
+          The published [SlicerWeb](https://github.com/Slicer/SlicerWeb) application.
 
           Every file here is built, and this branch holds one build and no history - each build
           replaces the last one. Nothing here is edited by hand; the source is in the SlicerWeb

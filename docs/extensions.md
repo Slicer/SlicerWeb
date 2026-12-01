@@ -215,7 +215,7 @@ permissions:
   contents: write   # read the runtime release, push the site to gh-pages
 jobs:
   publish:
-    uses: lassoan/SlicerWeb/.github/workflows/publish-app.yml@main
+    uses: Slicer/SlicerWeb/.github/workflows/publish-app.yml@main
     with:
       appRepository: ${{ github.repository }}
       appBranch: gh-pages
@@ -230,8 +230,8 @@ python build.py --application ../my-app 60-wheels 80-extensions
 python scripts/publish_runtime.py --application ../my-app --publish     # to the repository it is a checkout of
 ```
 
-The published application, <https://lassoan.github.io/slicerweb-app/>, has such a repository too:
-[lassoan/slicerweb-app](https://github.com/lassoan/slicerweb-app) (public), whose `main` branch has
+The published application, <https://slicer.github.io/slicerweb-app/>, has such a repository too:
+[Slicer/slicerweb-app](https://github.com/Slicer/slicerweb-app) (public), whose `main` branch has
 its `application.json` and workflow, and whose site is on its branch `deploy/latest`. A change of the
 web application here publishes it again on its own, with the runtime it has (`.github/workflows/publish-app.yml`).
 
@@ -240,7 +240,7 @@ to a branch of its own, `deploy/<channel>`, from a runtime release of its own, `
 that a version keeps the build it was published with. The workflow then takes the channel as an
 input (`appBranch: deploy/${{ inputs.channel }}`, `runtime: runtime-${{ inputs.channel }}`), and
 `publish_runtime.py --channel stable --publish` uploads to that release and runs it for that channel.
-[lassoan/slicerweb-app](https://github.com/lassoan/slicerweb-app) is set up this way.
+[Slicer/slicerweb-app](https://github.com/Slicer/slicerweb-app) is set up this way.
 
 Other inputs: `appRepository` may be another private repository (give the workflow a deploy key as
 the secret `SLICERWEB_APP_KEY`, or a token as `SLICERWEB_APP_TOKEN`); `runtimeRepository` and

@@ -9,7 +9,7 @@ repository, which holds no secrets:
 
     CLOUDFLARE_ACCOUNT_ID=...
     DOWNLOAD_PROXY_NAME=slicerweb-download          name of the Worker (default)
-    DOWNLOAD_PROXY_ORIGINS=https://lassoan.github.io
+    DOWNLOAD_PROXY_ORIGINS=https://slicer.github.io
                      sites whose pages may use it, separated by commas (default: this one);
                      pages served from localhost may always use it
     DOWNLOAD_PROXY_MAX_BYTES=4294967296             largest file it passes on (default: 4 GB)
@@ -41,7 +41,7 @@ from localsettings import ROOT, secret, setting  # noqa: E402
 USER_AGENT = "SlicerWeb publish_download_proxy.py"
 COMPATIBILITY_DATE = "2026-09-01"
 #: a small file to check the published Worker with
-CHECK_URL = "https://github.com/lassoan/SlicerWeb/raw/main/README.md"
+CHECK_URL = "https://github.com/Slicer/SlicerWeb/raw/main/README.md"
 
 
 def api(method, url, token, body=None, contentType="application/json"):
@@ -115,7 +115,7 @@ def main():
     if not token:
         sys.exit("Save the API token (Workers Scripts - Edit) in cloudflare-api-token of the folder SW_SECRETS names (.env of the --settings folder)")
     name = setting("DOWNLOAD_PROXY_NAME", "slicerweb-download")
-    origins = setting("DOWNLOAD_PROXY_ORIGINS", "https://lassoan.github.io")
+    origins = setting("DOWNLOAD_PROXY_ORIGINS", "https://slicer.github.io")
     maxBytes = setting("DOWNLOAD_PROXY_MAX_BYTES", str(4 * 1024 ** 3))
 
     scripts = f"https://api.cloudflare.com/client/v4/accounts/{account}/workers"
@@ -146,7 +146,7 @@ The download proxy works. Build the application with it:
 
 For the published site, set it as the repository variable the workflow reads:
 
-    gh variable set SLICERWEB_DOWNLOAD_PROXY --repo lassoan/SlicerWeb --body "{base}"
+    gh variable set SLICERWEB_DOWNLOAD_PROXY --repo Slicer/SlicerWeb --body "{base}"
 """)
     return 0
 

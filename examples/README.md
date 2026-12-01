@@ -5,7 +5,7 @@ Applications built from this checkout. Each is a folder like the repository of a
 application has and which features it offers, and `.env` - copied from `.env.example`, kept out of
 the repository by `.gitignore` - says where everything is on this computer. They are not published:
 to publish one, copy it to a repository of its own, with a workflow such as that of
-[lassoan/slicerweb-app](https://github.com/lassoan/slicerweb-app).
+[Slicer/slicerweb-app](https://github.com/Slicer/slicerweb-app).
 
 - `full/`: every extension of `extensions/` (`"slicerweb": "all"`), with every feature on. This is the
   application SlicerWeb is developed and tested with.

@@ -6,8 +6,8 @@ where the "Publish app" workflow takes it from (.github/workflows/publish-app.ym
     python scripts/publish_runtime.py --repository myorg/my-app --channel stable --publish
     python scripts/publish_runtime.py --publish       # the "runtime" release of this repository
 
-The published application, https://lassoan.github.io/slicerweb-app/, is published like any other
-(lassoan/slicerweb-app, docs/extensions.md): its build goes to the runtime-latest release there.
+The published application, https://slicer.github.io/slicerweb-app/, is published like any other
+(Slicer/slicerweb-app, docs/extensions.md): its build goes to the runtime-latest release there.
 
 The repository of an application can publish several channels - latest, stable, 1.0.0, ... - each to a
 branch of its own, deploy/<channel>, from a runtime release of its own, runtime-<channel>, so that a
@@ -54,7 +54,7 @@ def gh(*args, capture=False):
 
 
 #: the repository the web application is built from by the workflow (its input slicerwebRepository)
-SLICERWEB_REPOSITORY = "lassoan/SlicerWeb"
+SLICERWEB_REPOSITORY = "Slicer/SlicerWeb"
 
 
 def read_build_info(dist):
@@ -132,7 +132,7 @@ def main():
         if not args.repository:
             parser.error("the folder of the application is not a checkout of a GitHub repository: give --repository")
     args.dist = args.dist or localsettings.default_dist()
-    args.repository = args.repository or setting("SW_RUNTIME_REPOSITORY", "lassoan/SlicerWeb")
+    args.repository = args.repository or setting("SW_RUNTIME_REPOSITORY", "Slicer/SlicerWeb")
     if args.channel and not all(c.isalnum() or c in "._-" for c in args.channel):
         parser.error(f"a channel is a name like latest, stable or 1.0.0, not {args.channel!r}")
     if args.tag is None:

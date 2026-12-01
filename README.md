@@ -1,6 +1,6 @@
 # SlicerWeb
 
-Run 3D Slicer natively in the web browser. Try it here: **https://lassoan.github.io/slicerweb-app/**
+Run 3D Slicer natively in the web browser. Try it here: **https://slicer.github.io/slicerweb-app/**
 
 Not a re-implementation: this is Slicer's own C++ — MRML, the logic and displayable manager
 libraries, the loadable modules, VTK and ITK — compiled to WebAssembly, with Slicer's Python
@@ -12,8 +12,8 @@ left behind is Qt: the widgets are Vue components that talk to the same objects.
 
 Add the address of a file to the link, URL-encoded, and the application opens on it. Examples:
 
-- From dropbox: https://lassoan.github.io/slicerweb-app/?url=https%3A%2F%2Fwww.dropbox.com%2Fscl%2Ffi%2Froj7jd4fmcm4rtotwoisl%2FSlicerSceneWithSegClipping3.mrb%3Frlkey%3Dkakd6h5r7961njw0x20hwgcyk%26dl%3D0
-- From github: https://lassoan.github.io/slicerweb-app/?url=https%3A%2F%2Fgithub.com%2Flassoan%2FPublicTestingData%2Freleases%2Fdownload%2Fdata%2FColoredVolumeRenderingScene.mrb
+- From dropbox: https://slicer.github.io/slicerweb-app/?url=https%3A%2F%2Fwww.dropbox.com%2Fscl%2Ffi%2Froj7jd4fmcm4rtotwoisl%2FSlicerSceneWithSegClipping3.mrb%3Frlkey%3Dkakd6h5r7961njw0x20hwgcyk%26dl%3D0
+- From github: https://slicer.github.io/slicerweb-app/?url=https%3A%2F%2Fgithub.com%2Flassoan%2FPublicTestingData%2Freleases%2Fdownload%2Fdata%2FColoredVolumeRenderingScene.mrb
 
 Any file it reads works, a whole `.mrb` scene too, from any server: one that does not allow other
 sites to read its files is reached through the site's download proxy, and a Dropbox share link can
@@ -127,8 +127,8 @@ taken from `SW_DIST`. Pyodide itself is served from the application, not from a 
 
 ## Publishing
 
-The application is published at <https://lassoan.github.io/slicerweb-app/> from
-[lassoan/slicerweb-app](https://github.com/lassoan/slicerweb-app), the repository of the application
+The application is published at <https://slicer.github.io/slicerweb-app/> from
+[Slicer/slicerweb-app](https://github.com/Slicer/slicerweb-app), the repository of the application
 ([docs/extensions.md](docs/extensions.md)): its `main` branch says which extensions the build has
 (`application.json`, which configures the application too) and holds the workflow that publishes the site, which calls the
 [Publish app](.github/workflows/publish-app.yml) workflow of this repository. That workflow also runs
@@ -149,11 +149,11 @@ the site is built with its address from the repository variable `SLICERWEB_DOWNL
 Servers that allow cross-origin requests are read directly, never through the proxy.
 
 Keeping those builds in a branch here would mean carrying every one of them in this repository's
-history for ever, so the site is pushed to the branch `deploy/latest` of lassoan/slicerweb-app, as a
+history for ever, so the site is pushed to the branch `deploy/latest` of Slicer/slicerweb-app, as a
 single commit with no parent: it holds one build and no history.
 
 The wheels take hours to compile and no runner could build them, so they travel through a release
-(`runtime-latest` of lassoan/slicerweb-app), from a checkout of it:
+(`runtime-latest` of Slicer/slicerweb-app), from a checkout of it:
 
 ```sh
 cd C:/D/slicerweb-app

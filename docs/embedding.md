@@ -221,7 +221,7 @@ its own steps, and its own calls back to itself, without a fork of the applicati
 
 ## Across origins
 
-A frame from another origin - the published site at `lassoan.github.io` while your page is
+A frame from another origin - the published site at `slicer.github.io` while your page is
 elsewhere - is closed to all of the above: the browser refuses `frame.contentWindow.slicerWeb`, and
 the application has no `postMessage` interface of its own yet.
 
