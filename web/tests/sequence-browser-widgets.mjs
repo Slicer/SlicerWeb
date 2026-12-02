@@ -72,11 +72,16 @@ check("and follows the node's", await py("playWidget.doubleSpinBox_VcrPlaybackRa
 await exec("playWidget.pushButton_VcrLoop.setChecked(True)");
 check("Loop is the node's", await py("browserNode.GetPlaybackLooped()"), "True");
 
-await exec("browserNode.SetSelectedItemNumber(0); playWidget.doubleSpinBox_VcrPlaybackRate.setValue(20); playWidget.pushButton_VcrPlayPause.setChecked(True)");
+// (the items selected while it plays are noted as they come: looping, it may well be at the first one again when asked)
+await exec(`
+itemsPlayed = set()
+playObserver = browserNode.AddObserver(vtk.vtkCommand.ModifiedEvent, lambda *args: itemsPlayed.add(browserNode.GetSelectedItemNumber()))
+browserNode.SetSelectedItemNumber(0); playWidget.doubleSpinBox_VcrPlaybackRate.setValue(20); playWidget.pushButton_VcrPlayPause.setChecked(True)
+`);
 check("Play makes the node play", await py("browserNode.GetPlaybackActive()"), "True");
 await page.waitForTimeout(1500);
-const played = Number(await py("browserNode.GetSelectedItemNumber()"));
-check("and steps through the items", played !== 0, true);
+check("and steps through the items", await py("sorted(itemsPlayed)"), "[0, 1, 2, 3, 4]");
+await exec("browserNode.RemoveObserver(playObserver)");
 await exec("playWidget.pushButton_VcrPlayPause.setChecked(False)");
 const stoppedAt = await py("browserNode.GetSelectedItemNumber()");
 await page.waitForTimeout(800);
