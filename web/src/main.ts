@@ -1,14 +1,16 @@
 // The configuration of the application (wheels/application.json) is read first: the defaults of the
 // settings and what the page offers follow it, from the first moment (core/appConfig.ts).
 import { appConfig, loadAppConfig } from "./core/appConfig";
+import { debugCategories } from "./core/debug";
 
 await loadAppConfig();
 if (appConfig.features.webxr !== "unavailable") {
   // The XR script (web/xr/, copied into the build as it is: it finds xr/slicer_xr.py beside itself),
-  // told whether its setting is on before a user changes it
+  // told whether its setting is on before a user changes it, and whether ?debug=xr asks for its log
   const script = document.createElement("script");
   script.type = "module";
   script.dataset.webxr = appConfig.features.webxr;
+  if (debugCategories().has("xr")) script.dataset.debug = "xr";
   script.src = new URL("xr/slicer-xr.js", document.baseURI).href;
   document.head.appendChild(script);
 }

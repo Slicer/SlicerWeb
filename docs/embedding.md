@@ -35,6 +35,7 @@ What the application reads when it starts:
 | `?extensions=<names>` | extensions to make sure are installed, by their names in the extension index (`SlicerHeart,SlicerIGT`), or wheel URLs; installed with what they depend on, and remembered as an installation from the Extensions Manager is |
 | `?module=<name>` | the module to open at startup (`Elastix`); it may be one of the extensions of `?extensions=`, as it is opened once they are installed. A restored last session opens the module that was open in it instead |
 | `?favoriteModules=<names>` | the modules the toolbar offers, in order (`SegmentEditor,Markups,Models`); for this page only, not kept as the user's setting (Application settings > Modules) |
+| `?debug=<categories>` | more diagnostics, changing nothing the application does: `?debug=xr` for the XR log ([debugging.md](debugging.md)). Ignored when the application's developer mode is unavailable |
 | `localStorage["slicerweb.extensions"]` | a JSON list of extension wheel URLs to install at startup |
 
 Serving it from your own origin is worth the copy: a frame on the same origin can be driven

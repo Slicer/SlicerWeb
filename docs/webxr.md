@@ -48,11 +48,13 @@ open its address in the headset's browser. To open one that this computer serves
 - **USB:** connect the Quest with developer mode on, run `adb reverse tcp:<port> tcp:<port>`, and
   open `http://localhost:<port>/` in the Quest browser. This works without `SW_HTTPS`.
 
-The page's console messages from the XR script (its errors, warnings and `Slicer XR:` messages)
-are sent to the server, which prints them as `[page <address>] ...`, because a headset has no
-console you can read. Only `serve` and `dev` take them, and they say so in a `Server-Timing` header
-of the page (`slicerweb-xr-log`); a published application's server has no such endpoint, so there
-the page sends nothing and its console is left as it is.
+A headset has no console you can read. With `?debug=xr` in the address
+(`http://localhost:<port>/?debug=xr`), the XR script's log (the page's errors and warnings, its
+`Slicer XR:` messages, and the page's loading and closing) is sent to `serve` and `dev`, which print
+it as `[page <address>] ...`, and is kept in the page for `slicerXR.debugLog()`. A published
+application's server does not take the log, so there it only stays in the page. Without `?debug=xr`
+nothing is collected. [debugging.md](debugging.md) has the details and the steps for debugging an
+XR problem.
 
 Load data on the page as usual (Samples, Files, or `?sample=MRHead` in the address), then press
 **Enter VR**. A volume that comes alone (no models or segmentations) is volume rendered on
@@ -97,7 +99,7 @@ last line says which):
 The left controller's Menu button (☰) shows or hides the panel in every category. The Quest's
 browser gives it to the page as button 12 of the left controller's gamepad, beyond the buttons the
 xr-standard mapping names; any such button does the same, and each press is logged to the server
-("button N of the left controller pressed"). The right controller's B button shows and hides the
+("button N of the left controller pressed", with `?debug=xr`). The right controller's B button shows and hides the
 panel too (and the left Y, in View).
 
 The scene starts at real size (a head is head-sized), 60 cm in front of you and 1.1 m above the
@@ -163,14 +165,14 @@ first argument (default `http://localhost:5173/`, the development server), for e
 | panel-mock.mjs | the panel: a volume loaded on the page shown on entering, aiming at buttons, markups, undo, delete, B, Exit VR |
 | first-session.mjs | the first session shows the scene (the headset framebuffer's draw buffers are never set), also when the 3D view's context is lost on the way to XR or mid-session |
 | stale-binding.mjs | the first session shows the scene though the page left a framebuffer of VTK's bound |
-| volume-rendering-xr.mjs | a volume loaded by the page is volume rendered in VR; the panel's toggle; the page log reaches the server (with `&noFloatLinear`: on a GPU that can't filter float textures) |
+| volume-rendering-xr.mjs | a volume loaded by the page is volume rendered in VR; the panel's toggle; the page log reaches the server (it adds `?debug=xr`; with `&noFloatLinear`: on a GPU that can't filter float textures) |
 | control-points-xr.mjs | a control point under the tip highlighted, and dragged with the trigger |
 | handles-xr.mjs | interaction handles shown from the panel, highlighted, and dragged: translate, rotate, scale |
 | plane-fill-xr.mjs | a plane's translucent fill, in VR and in AR (`?ar` in the address offers AR in the mock) |
 | rendering-xr.mjs | resolution changed in the session; the frame rate slider; volumes coarser and finer by the frame rate, and as before afterwards |
 | quest-specifics.mjs | on the Quest's browser: the panel layer's half-sizes; depth peeling off in the session |
 | xr-setting.mjs | the WebXR setting in Application settings: off hides the buttons (also after a reload), on shows them |
-| xr-log.mjs | the page's messages go to xr/log of a server that says it takes them (Server-Timing); a page without that header, as a published application's, sends nothing |
+| xr-log.mjs | the XR log ([debugging.md](debugging.md)): nothing without `?debug=xr`; with it, sent to xr/log of a server that says it takes it (Server-Timing) and kept in the page (`slicerXR.debugLog()`); a page without that header, as a published application's, sends nothing; ignored when developer mode is unavailable |
 | panel-layer.mjs | the panel as a WebXR quad layer (`?layers`): placement, soft edge, the hovered button's layer, the ray over it, what is behind it hidden, hidden with B |
 | panel-categories.mjs | the panel's categories: Exit and close in each, the same height; the data tree: show/hide, transparency, a folder, a volume's rendering |
 | clipping-xr.mjs | the Clipping category: singleton clip node and plane, the chosen item clipped on the viewer's side, slider, Follow view, handles, Show plane, the Data category's clipping column |

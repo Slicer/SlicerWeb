@@ -49,6 +49,8 @@ another layout; all the arguments are listed in [docs/embedding.md](docs/embeddi
 own and how that website and the application can talk to each other.
 [docs/webxr.md](docs/webxr.md) describes how to build the application with WebXR, which shows
 Slicer's 3D view in a headset (a Meta Quest 3, for example) in VR or AR.
+[docs/debugging.md](docs/debugging.md) describes `?debug` in the address, which turns on more
+diagnostics, such as the XR log (`?debug=xr`).
 
 ## How it fits together
 
