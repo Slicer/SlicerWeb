@@ -163,6 +163,16 @@ class QWidget(QObject):
     def isHidden(self):
         return not self._visible
 
+    def isVisibleTo(self, ancestor):
+        """Whether the widget would be shown if ancestor were: none of the widgets from it up to
+        ancestor (not included) is hidden."""
+        widget = self
+        while widget is not None and widget is not ancestor:
+            if widget.isHidden():
+                return False
+            widget = widget.parentWidget()
+        return True
+
     visible = property(lambda self: self._visible, lambda self, v: self.setVisible(v))
 
     def setEnabled(self, enabled):

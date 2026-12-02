@@ -1790,6 +1790,200 @@ class qMRMLTableView(QWidget):
         pass
 
 
+class _SequenceBrowserNodeWidget(qMRMLWidget):
+    """A widget that shows a sequence browser node, and follows it as it changes."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._browserNode = None
+        self._browserObservation = None
+
+    def setMRMLSequenceBrowserNode(self, node):
+        if node is self._browserNode:
+            return
+        if self._browserObservation is not None:
+            self._browserNode.RemoveObserver(self._browserObservation)
+            self._browserObservation = None
+        self._browserNode = node
+        if node is not None:
+            import vtk
+
+            self._browserObservation = node.AddObserver(vtk.vtkCommand.ModifiedEvent, lambda *args: self._updateFromNode())
+        self._updateFromNode()
+
+    def mrmlSequenceBrowserNode(self):
+        return self._browserNode
+
+    def _updateFromNode(self):
+        pass
+
+    def _destroy(self):
+        # the node outlives the widget: it must not keep calling it
+        self.setMRMLSequenceBrowserNode(None)
+        super()._destroy()
+
+
+def _setSilently(widget, setter, value):
+    """Show what the node says, without the widget's signal (which would change the node)."""
+    wasBlocked = widget.blockSignals(True)
+    setter(value)
+    widget.blockSignals(wasBlocked)
+
+
+class qMRMLSequenceBrowserPlayWidget(_SequenceBrowserNodeWidget):
+    """The playback buttons of a sequence browser node (qMRMLSequenceBrowserPlayWidget).
+
+    Its children are named as the desktop widget's are, for modules that reach in for them by name
+    (SlicerHeart's SimplifiedViewer hides the playback rate, record and snapshot, and draws icons of
+    its own on the buttons). Playing steps through the items with the timer of the Sequences panel.
+    """
+
+    def __init__(self, parent=None):
+        from .widgets import QDoubleSpinBox, QHBoxLayout, QPushButton
+
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        def button(name, text, toolTip, slot, checkable=False):
+            widget = QPushButton(text, self)
+            widget.setObjectName(name)
+            widget.setToolTip(toolTip)
+            widget.setCheckable(checkable)
+            (widget.toggled if checkable else widget.clicked).connect(slot)
+            layout.addWidget(widget)
+            setattr(self, name, widget)
+            return widget
+
+        button("pushButton_VcrFirst", "⏮", "Go to first item", lambda *a: self._select(lambda n: n.SetSelectedItemNumber(0)))
+        button("pushButton_VcrPrevious", "⏴", "Go to previous item", lambda *a: self._select(lambda n: n.SelectNextItem(-1)))
+        button("pushButton_VcrPlayPause", "⏯", "Play/pause", self.setPlaybackEnabled, checkable=True)
+        button("pushButton_VcrNext", "⏵", "Go to next item", lambda *a: self._select(lambda n: n.SelectNextItem(1)))
+        button("pushButton_VcrLast", "⏭", "Go to last item",
+               lambda *a: self._select(lambda n: n.SetSelectedItemNumber(max(0, n.GetNumberOfItems() - 1))))
+        button("pushButton_VcrLoop", "↻", "Loop: restart from the first item at the end", self.setPlaybackLoopEnabled, checkable=True)
+        self.doubleSpinBox_VcrPlaybackRate = QDoubleSpinBox(self)
+        self.doubleSpinBox_VcrPlaybackRate.setObjectName("doubleSpinBox_VcrPlaybackRate")
+        self.doubleSpinBox_VcrPlaybackRate.setToolTip("Playback rate (frames per second)")
+        self.doubleSpinBox_VcrPlaybackRate.setRange(0.1, 100.0)
+        self.doubleSpinBox_VcrPlaybackRate.setDecimals(1)
+        self.doubleSpinBox_VcrPlaybackRate.setSuffix(" fps")
+        self.doubleSpinBox_VcrPlaybackRate.valueChanged.connect(self.setPlaybackRateFps)
+        layout.addWidget(self.doubleSpinBox_VcrPlaybackRate)
+        button("pushButton_VcrRecord", "⏺", "Record: save the proxy nodes into the sequences as they change",
+               self.setRecordingEnabled, checkable=True)
+        button("pushButton_Snapshot", "\U0001f4f7", "Snapshot: add an item from the proxy nodes as they are now", lambda *a: self.onSnapshot())
+        self._updateFromNode()
+
+    def _select(self, step):
+        if self._browserNode is not None:
+            step(self._browserNode)
+
+    def setPlaybackEnabled(self, play):
+        from .. import panels_more
+
+        node = self._browserNode
+        if node is None:
+            return
+        node.SetPlaybackActive(bool(play))
+        if play:
+            panels_more._start_playback(node)
+        else:
+            panels_more._stop_playback(node.GetID())
+
+    def play(self):
+        self.setPlaybackEnabled(True)
+
+    def pause(self):
+        self.setPlaybackEnabled(False)
+
+    def playPause(self):
+        self.setPlaybackEnabled(not (self._browserNode is not None and self._browserNode.GetPlaybackActive()))
+
+    def setPlaybackLoopEnabled(self, loop):
+        if self._browserNode is not None:
+            self._browserNode.SetPlaybackLooped(bool(loop))
+
+    def setPlaybackRateFps(self, fps):
+        node = self._browserNode
+        if node is None or abs(node.GetPlaybackRateFps() - float(fps)) < 1e-6:
+            return
+        node.SetPlaybackRateFps(float(fps))
+        if node.GetPlaybackActive():
+            from .. import panels_more
+
+            panels_more._start_playback(node)
+
+    def setRecordingEnabled(self, record):
+        if self._browserNode is not None:
+            self._browserNode.SetRecordingActive(bool(record))
+
+    def onSnapshot(self):
+        if self._browserNode is not None:
+            self._browserNode.SaveProxyNodesState()
+
+    def _updateFromNode(self):
+        if not hasattr(self, "doubleSpinBox_VcrPlaybackRate"):
+            return
+        node = self._browserNode
+        for name in ("pushButton_VcrFirst", "pushButton_VcrPrevious", "pushButton_VcrPlayPause", "pushButton_VcrNext",
+                     "pushButton_VcrLast", "pushButton_VcrLoop", "doubleSpinBox_VcrPlaybackRate", "pushButton_Snapshot"):
+            getattr(self, name).setEnabled(node is not None)
+        # Recording only where a sequence is set to record into, as the desktop widget offers it
+        self.pushButton_VcrRecord.setEnabled(node is not None and bool(node.IsAnySequenceNodeRecording()))
+        if node is None:
+            return
+        _setSilently(self.pushButton_VcrPlayPause, self.pushButton_VcrPlayPause.setChecked, bool(node.GetPlaybackActive()))
+        _setSilently(self.pushButton_VcrLoop, self.pushButton_VcrLoop.setChecked, bool(node.GetPlaybackLooped()))
+        _setSilently(self.pushButton_VcrRecord, self.pushButton_VcrRecord.setChecked, bool(node.GetRecordingActive()))
+        _setSilently(self.doubleSpinBox_VcrPlaybackRate, self.doubleSpinBox_VcrPlaybackRate.setValue, node.GetPlaybackRateFps())
+
+
+class qMRMLSequenceBrowserSeekWidget(_SequenceBrowserNodeWidget):
+    """The slider that selects the item of a sequence browser node (qMRMLSequenceBrowserSeekWidget):
+    the index's name, the slider, and the index value with its unit, named as the desktop widget's
+    children are (modules hide the labels)."""
+
+    def __init__(self, parent=None):
+        from .widgets import QHBoxLayout, QLabel, QSlider
+
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.label_IndexName = QLabel("", self)
+        self.label_IndexName.setObjectName("label_IndexName")
+        layout.addWidget(self.label_IndexName)
+        self.slider_IndexValue = QSlider(self)
+        self.slider_IndexValue.setObjectName("slider_IndexValue")
+        self.slider_IndexValue.valueChanged.connect(self._onSliderValueChanged)
+        layout.addWidget(self.slider_IndexValue)
+        self.label_IndexValue = QLabel("", self)
+        self.label_IndexValue.setObjectName("label_IndexValue")
+        layout.addWidget(self.label_IndexValue)
+        self.label_IndexUnit = QLabel("", self)
+        self.label_IndexUnit.setObjectName("label_IndexUnit")
+        layout.addWidget(self.label_IndexUnit)
+        self._updateFromNode()
+
+    def _onSliderValueChanged(self, value):
+        if self._browserNode is not None and self._browserNode.GetSelectedItemNumber() != int(value):
+            self._browserNode.SetSelectedItemNumber(int(value))
+
+    def _updateFromNode(self):
+        if not hasattr(self, "label_IndexUnit"):
+            return
+        node = self._browserNode
+        sequence = node.GetMasterSequenceNode() if node is not None else None
+        count = sequence.GetNumberOfDataNodes() if sequence is not None else 0
+        self.slider_IndexValue.setEnabled(count > 0)
+        _setSilently(self.slider_IndexValue, lambda v: self.slider_IndexValue.setRange(0, v), max(0, count - 1))
+        index = node.GetSelectedItemNumber() if node is not None else -1
+        _setSilently(self.slider_IndexValue, self.slider_IndexValue.setValue, max(0, index))
+        self.label_IndexName.setText(sequence.GetIndexName() if sequence is not None else "")
+        self.label_IndexValue.setText(sequence.GetNthIndexValue(index) if sequence is not None and 0 <= index < count else "")
+        self.label_IndexUnit.setText(sequence.GetIndexUnit() if sequence is not None else "")
+
+
 class qSlicerAbstractModuleWidget(qSlicerWidget):
     """The Qt widget of a module's GUI: the parent a scripted module widget is made with.
 
