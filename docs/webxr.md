@@ -50,7 +50,9 @@ open its address in the headset's browser. To open one that this computer serves
 
 The page's console messages from the XR script (its errors, warnings and `Slicer XR:` messages)
 are sent to the server, which prints them as `[page <address>] ...`, because a headset has no
-console you can read.
+console you can read. Only `serve` and `dev` take them, and they say so in a `Server-Timing` header
+of the page (`slicerweb-xr-log`); a published application's server has no such endpoint, so there
+the page sends nothing and its console is left as it is.
 
 Load data on the page as usual (Samples, Files, or `?sample=MRHead` in the address), then press
 **Enter VR**. A volume that comes alone (no models or segmentations) is volume rendered on
@@ -168,6 +170,7 @@ first argument (default `http://localhost:5173/`, the development server), for e
 | rendering-xr.mjs | resolution changed in the session; the frame rate slider; volumes coarser and finer by the frame rate, and as before afterwards |
 | quest-specifics.mjs | on the Quest's browser: the panel layer's half-sizes; depth peeling off in the session |
 | xr-setting.mjs | the WebXR setting in Application settings: off hides the buttons (also after a reload), on shows them |
+| xr-log.mjs | the page's messages go to xr/log of a server that says it takes them (Server-Timing); a page without that header, as a published application's, sends nothing |
 | panel-layer.mjs | the panel as a WebXR quad layer (`?layers`): placement, soft edge, the hovered button's layer, the ray over it, what is behind it hidden, hidden with B |
 | panel-categories.mjs | the panel's categories: Exit and close in each, the same height; the data tree: show/hide, transparency, a folder, a volume's rendering |
 | clipping-xr.mjs | the Clipping category: singleton clip node and plane, the chosen item clipped on the viewer's side, slider, Follow view, handles, Show plane, the Data category's clipping column |

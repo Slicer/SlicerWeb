@@ -11,7 +11,9 @@ import path from "node:path";
  *    it loads from beside itself) are served from web/xr/ and copied into the build as they are,
  *    not bundled. The page loads the script only for an application whose application.json has the
  *    feature webxr (main.ts); otherwise the build carries them unused.
- *  - The servers print what the page sends to xr/log: a headset has no console one can read.
+ *  - The servers print what the page sends to xr/log: a headset has no console one can read. They say
+ *    that they take it in a Server-Timing header (slicerweb-xr-log), which the page reads: a published
+ *    application's server has no xr/log, and there the page sends nothing.
  *  - SLICERWEB_HTTPS=1 (slicerweb.py: SW_HTTPS of the env file): the servers use https, with a
  *    certificate made for this computer's names and addresses - WebXR needs a secure page, and a
  *    headset reaches this computer by its address, not by localhost. It is made once and kept in
@@ -23,9 +25,12 @@ export function slicerWebXR(): Plugin {
   const xrDir = path.resolve("xr");
   const files = ["slicer-xr.js", "slicer_xr.py"];
 
-  /** What the page logs, printed with the address it came from. */
+  /** What the page logs, printed with the address it came from; and every response says that it is taken. */
   const logEndpoint = (req: any, res: any, next: any) => {
-    if (req.method !== "POST" || !(req.url ?? "").split("?")[0].endsWith("/xr/log")) return next();
+    if (req.method !== "POST" || !(req.url ?? "").split("?")[0].endsWith("/xr/log")) {
+      res.setHeader("Server-Timing", "slicerweb-xr-log");
+      return next();
+    }
     let body = "";
     req.on("data", (chunk: Buffer) => {
       if (body.length < 1e6) body += chunk;
