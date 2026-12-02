@@ -28,10 +28,11 @@ const options = await page.getByRole("listbox", { name: "Completions" }).getByRo
 console.log(`suggestions appeared ${early} ms after the last keystroke; ${options.length}: ${options.slice(0, 8).join(" ")}`);
 if (shot) await page.screenshot({ path: shot });
 await page.getByRole("listbox", { name: "Completions" }).getByRole("option")
-  .filter({ hasText: "slicer.util.getNode" }).first().tap();
+  .filter({ hasText: /^getNode\(\)/ }).first().tap();
 console.log(`input after tapping: ${JSON.stringify(await input.inputValue())}`);
 await input.pressSequentially('"CT-chest").GetImageData().GetDim', { delay: 30 });
 await page.waitForTimeout(1500);
+console.log(`input after typing on: ${JSON.stringify(await input.inputValue())}`);
 console.log(`chained suggestions: ${(await page.getByRole("listbox", { name: "Completions" }).getByRole("option").allTextContents()).join(" ")}`);
 // Typing anywhere in the console types at the prompt: the output takes the focus when it is
 // clicked (so that it can be read and copied), and a key pressed there belongs at the prompt.
