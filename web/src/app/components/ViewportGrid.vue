@@ -123,7 +123,7 @@ function onTouchEnd(event: TouchEvent) {
 <template>
   <!-- A double tap is told apart here, as the touch end bubbles up from the canvas: after the canvas
        has taken it (queued for the view), so that the view gets the release before the double click -->
-  <div ref="grid" class="relative flex h-full w-full p-[2px]" @touchend="onTouchEnd">
+  <div ref="grid" data-name="viewportGrid" class="relative flex h-full w-full p-[2px]" @touchend="onTouchEnd">
     <!-- Behind the views, covering all of them: what every view of the layout is drawn into -->
     <canvas v-if="sharedRendering" :id="SHARED_CANVAS_ID" ref="canvasElement" class="absolute inset-0 h-full w-full"
       tabindex="-1" @contextmenu.prevent @pointerdown="onPointerDown" @pointerup="onPointerUp"

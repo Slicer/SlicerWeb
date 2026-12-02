@@ -2457,6 +2457,13 @@ class XRButtons {
     const active = this.session?.mode;
     // Application settings > General > Virtual and augmented reality (a session that is on goes on: it ends from the headset)
     this.root.hidden = !xrEnabled() && !active;
+    // In the corner of the views, not of the window: what is beside the views (a side panel, or the strip that opens
+    // it again) stays uncovered
+    const views = document.querySelector("[data-name='viewportGrid']")?.getBoundingClientRect();
+    if (views && views.width > 0) {
+      this.root.style.right = `${Math.max(0, window.innerWidth - views.right) + 16}px`;
+      this.root.style.bottom = `${Math.max(0, window.innerHeight - views.bottom) + 16}px`;
+    }
     const label = (mode, name) => (active === mode ? `Exit ${name}` : `Enter ${name}`);
     this.vr.textContent = label("immersive-vr", "VR");
     this.ar.textContent = label("immersive-ar", "AR");
