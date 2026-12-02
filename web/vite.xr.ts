@@ -54,7 +54,7 @@ export function slicerWebXR(): Plugin {
       const address = server.httpServer.address();
       const port = typeof address === "object" && address ? address.port : "";
       setTimeout(() => {
-        for (const a of lanAddresses()) console.log(`  On a headset: https://${a}:${port}/ (accept the certificate warning once)`);
+        for (const a of lanAddresses()) console.log(`  On a headset: https://${a}:${port}/?debug=xr (accept the certificate warning once; ?debug=xr: the page's XR log is printed here)`);
       }, 100);
     });
   };

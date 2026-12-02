@@ -1,13 +1,18 @@
 // A volume loaded the way the page loads it - ?sample=MRHead, the Samples button, a file - is not
 // volume rendered, so the headset showed nothing of it. Entering VR shows it volume rendered (when
 // nothing else of the scene is shown in 3D), and the volume's eye in the panel's data tree turns it off
-// and on again. Also: what the page logs reaches the server (xr/log).
+// and on again. Also: what the page logs reaches the server (xr/log, with ?debug=xr).
 //
 // Usage: node tests/xr/volume-rendering-xr.mjs [url]  (an application with the feature webxr, examples/full: python slicerweb.py dev)
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
-const url = process.argv[2] ?? "http://localhost:5173/?sample=MRHead&layout=OneUp3D";
+// (?debug=xr: the page sends its XR log, docs/debugging.md; added if the address given has no ?debug)
+const url = (() => {
+  const u = new URL(process.argv[2] ?? "http://localhost:5173/?sample=MRHead&layout=OneUp3D");
+  if (!u.searchParams.has("debug")) u.searchParams.set("debug", "xr");
+  return u.href;
+})();
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,

@@ -30,13 +30,20 @@ const SCRIPT_URL = import.meta.url;
 const BASE = new URL("./", SCRIPT_URL);
 
 // --------------------------------------------------------------------------------- the log
-// What goes wrong in a headset is seen in no console one can read there: errors, warnings and this
-// script's own messages are sent to the server (xr/log: web/vite.xr.ts prints them), a second at a time.
-// Only to a server that takes them: SlicerWeb's own, dev and serve, which say so in a Server-Timing
-// header of the page (slicerweb-xr-log). A published application's server (GitHub Pages, a site that
-// embeds SlicerWeb) has no xr/log: there nothing is sent, and the console is left as it is. (The page
-// can read the header in a secure context only, which WebXR needs anyway.)
-const SERVER_TAKES_LOG = (() => {
+// The XR log, asked for with ?debug=xr in the address (docs/debugging.md; main.ts tells this script, in
+// its data-debug): the page's errors and warnings and this script's `Slicer XR:` messages, with how the
+// page came to be loaded and when it is gone. What goes wrong in a headset is seen in no console one
+// can read there, so:
+//  - the last messages are kept in the page: slicerXR.debugLog() returns them (for a test, a remote
+//    DevTools session, or someone at the page's console), whatever served it;
+//  - and they are sent, a second at a time, to xr/log of a server that takes them: SlicerWeb's own,
+//    dev and serve (web/vite.xr.ts prints them), which say so in a Server-Timing header of the page
+//    (slicerweb-xr-log). A published application's server (GitHub Pages, a site that embeds
+//    SlicerWeb) has no xr/log: there nothing is sent. (The page can read the header in a secure
+//    context only, which WebXR needs anyway.)
+// Without ?debug=xr nothing is collected, nothing is sent, and the console is left as it is.
+const DEBUG = document.querySelector('script[src$="xr/slicer-xr.js"]')?.dataset.debug === "xr";
+const SERVER_TAKES_LOG = DEBUG && (() => {
   try {
     const timing = performance.getEntriesByType?.("navigation")?.[0]?.serverTiming ?? [];
     return timing.some((metric) => metric.name === "slicerweb-xr-log");
@@ -44,7 +51,10 @@ const SERVER_TAKES_LOG = (() => {
     return false;
   }
 })();
-const remoteLog = !SERVER_TAKES_LOG ? () => {} : (() => {
+/** The messages kept in the page (slicerXR.debugLog()): the last DEBUG_LOG_KEPT of them. */
+const debugLog = [];
+const DEBUG_LOG_KEPT = 500;
+const remoteLog = !DEBUG ? () => {} : (() => {
   const pending = [];
   let timer = null;
   const send = () => {
@@ -62,7 +72,11 @@ const remoteLog = !SERVER_TAKES_LOG ? () => {} : (() => {
     }
   };
   const log = (level, args) => {
-    pending.push({ level, text: args.map(text).join(" ").slice(0, 4000) });
+    const line = { level, text: args.map(text).join(" ").slice(0, 4000) };
+    debugLog.push({ time: new Date().toISOString(), ...line });
+    if (debugLog.length > DEBUG_LOG_KEPT) debugLog.splice(0, debugLog.length - DEBUG_LOG_KEPT);
+    if (!SERVER_TAKES_LOG) return;
+    pending.push(line);
     if (pending.length > 200) pending.splice(0, pending.length - 200);
     timer ??= setTimeout(send, 1000);
   };
@@ -80,7 +94,10 @@ const remoteLog = !SERVER_TAKES_LOG ? () => {} : (() => {
 // How the page came to be loaded (a "reload" that nobody asked for is the browser starting a tab
 // again that crashed - out of memory, say), and when it is gone: a page that ends without saying
 // so did not end on its own
-if (SERVER_TAKES_LOG) {
+if (DEBUG) {
+  console.info(`Slicer XR: debug log on (?debug=xr): ${SERVER_TAKES_LOG
+    ? "sent to this server's xr/log, and kept in the page (slicerXR.debugLog())"
+    : "kept in the page (slicerXR.debugLog()); this server does not take it"}`);
   const navigation = performance.getEntriesByType?.("navigation")?.[0]?.type ?? "unknown";
   const memory = navigator.deviceMemory ? `, device memory ${navigator.deviceMemory} GB` : "";
   remoteLog("info", [`Slicer XR: page opened (${navigation})${memory}, ${navigator.userAgent}`]);
@@ -95,6 +112,8 @@ if (SERVER_TAKES_LOG) {
   window.addEventListener("pagehide", (event) => {
     // (not remoteLog, which sends a second later: the page is gone by then)
     const text = `Slicer XR: page closing after ${seconds()}${event.persisted ? " (kept for going back)" : ""}${heap()}`;
+    debugLog.push({ time: new Date().toISOString(), level: "info", text });
+    if (!SERVER_TAKES_LOG) return;
     try {
       navigator.sendBeacon(new URL("log", BASE), JSON.stringify([{ level: "info", text }]));
     } catch {
@@ -2590,5 +2609,7 @@ function settingsCheckbox() {
 new MutationObserver(() => settingsCheckbox()).observe(document.documentElement, { childList: true, subtree: true });
 
 window.slicerXR = new XRButtons();
+// The XR log kept in the page, with ?debug=xr (empty without it): [{ time, level, text }], oldest first
+window.slicerXR.debugLog = () => debugLog.map((entry) => ({ ...entry }));
 // For tests (tests/render-eyes.mjs), which draw frames without a headset
 window.slicerXR.internals = { M, redirectDefaultFramebuffer, XRSessionView, XRPanel, slicerXRPython, slicerWebApp };
