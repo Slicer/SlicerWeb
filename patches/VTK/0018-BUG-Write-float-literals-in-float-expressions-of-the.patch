@@ -1,0 +1,64 @@
+From 956cf184fd135f8307bd187a515b2723e726fca5 Mon Sep 17 00:00:00 2001
+From: SlicerWeb <slicerweb@example.invalid>
+Date: Mon, 23 Nov 2026 23:20:38 -0500
+Subject: [PATCH] BUG: Write float literals in float expressions of the
+ polydata shaders
+
+GLSL ES (WebGL 2) does not convert an int literal to float: `1 - roughness`
+(physically based shading), `1 - tcolor_N.a` (texture blending "Replace")
+and `anisotropyRotation * 2 * PI` (anisotropic shading) do not compile, and
+the actor is not drawn. Desktop OpenGL accepts them.
+---
+ Rendering/OpenGL2/vtkGLSLModLight.cxx         | 2 +-
+ Rendering/OpenGL2/vtkOpenGLPolyDataMapper.cxx | 8 ++++----
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/Rendering/OpenGL2/vtkGLSLModLight.cxx b/Rendering/OpenGL2/vtkGLSLModLight.cxx
+index 8340d57e0f..f7861987d8 100644
+--- a/Rendering/OpenGL2/vtkGLSLModLight.cxx
++++ b/Rendering/OpenGL2/vtkGLSLModLight.cxx
+@@ -678,7 +678,7 @@ bool vtkGLSLModLight::ReplaceShaderValues(vtkOpenGLRenderer* renderer, std::stri
+       {
+         oss << "  // Multi-scatter approximation: see https://bruop.github.io/ibl/\n"
+                "  diffuse = (1.0 - metallic) * (1.0 - 0.04) * albedo;\n"
+-               "  vec3 Fr = max(vec3(1 - roughness), F0) - F0;\n"
++               "  vec3 Fr = max(vec3(1.0 - roughness), F0) - F0;\n"
+                "  vec3 k_S = F0 + Fr * pow(1.0 - NdV, 5.0);\n"
+                "  vec3 FssEss = k_S * brdf.r + F90 * brdf.g;\n"
+                "  float Ems = 1.0 - (brdf.r + brdf.g);\n"
+diff --git a/Rendering/OpenGL2/vtkOpenGLPolyDataMapper.cxx b/Rendering/OpenGL2/vtkOpenGLPolyDataMapper.cxx
+index 2d233ac84c..18e3ab0d82 100644
+--- a/Rendering/OpenGL2/vtkOpenGLPolyDataMapper.cxx
++++ b/Rendering/OpenGL2/vtkOpenGLPolyDataMapper.cxx
+@@ -1455,7 +1455,7 @@ void vtkOpenGLPolyDataMapper::ReplaceShaderLight(
+       {
+         toString << "  // Multi-scatter approximation: see https://bruop.github.io/ibl/\n"
+                     "  diffuse = (1.0 - metallic) * (1.0 - 0.04) * albedo;\n"
+-                    "  vec3 Fr = max(vec3(1 - roughness), F0) - F0;\n"
++                    "  vec3 Fr = max(vec3(1.0 - roughness), F0) - F0;\n"
+                     "  vec3 k_S = F0 + Fr * pow(1.0 - NdV, 5.0);\n"
+                     "  vec3 FssEss = k_S * brdf.r + F90 * brdf.g;\n"
+                     "  float Ems = 1.0 - (brdf.r + brdf.g);\n"
+@@ -1831,8 +1831,8 @@ void vtkOpenGLPolyDataMapper::ReplaceShaderTCoord(
+       {
+         case vtkTexture::VTK_TEXTURE_BLENDING_MODE_REPLACE:
+           ss << "tcolor.rgb = tcolor_" << i << ".rgb * tcolor_" << i << ".a + "
+-             << "tcolor.rgb * (1 - tcolor_" << i << " .a); // BLENDING: Replace\n"
+-             << "tcolor.a = tcolor_" << i << ".a + tcolor.a * (1 - tcolor_" << i
++             << "tcolor.rgb * (1.0 - tcolor_" << i << " .a); // BLENDING: Replace\n"
++             << "tcolor.a = tcolor_" << i << ".a + tcolor.a * (1.0 - tcolor_" << i
+              << " .a); // BLENDING: Replace\n\n";
+           break;
+         case vtkTexture::VTK_TEXTURE_BLENDING_MODE_MODULATE:
+@@ -2237,7 +2237,7 @@ void vtkOpenGLPolyDataMapper::ReplaceShaderNormal(
+           vtkShaderProgram::Substitute(FSSource, "//VTK::Normal::Impl",
+             "  // Rotate the anisotropy direction (tangent) around the normal with a rotation "
+             "factor\n"
+-            "  float r2pi = anisotropyRotation * 2 * PI;\n"
++            "  float r2pi = anisotropyRotation * 2.0 * PI;\n"
+             "  float s = - sin(r2pi);\n" // Counter clockwise (as in
+                                          // OSPray)
+             "  float c = cos(r2pi);\n"
+-- 
+2.44.0.windows.1
+
