@@ -182,8 +182,9 @@ const frames = await page.evaluate(async () => {
 const askedAt = Date.now();
 const answer = await text(`str(slicer.mrmlScene.GetNumberOfNodes() > 0)`);
 const latency = Date.now() - askedAt;
+// (a frozen page draws one frame at most; in software WebGL a live one draws 3 to 9 a second)
 check("and the page keeps drawing and answering while it runs",
-  frames > 5 && answer === "True" && latency < 2000, `${frames} frames in a second, answered in ${latency} ms`);
+  frames >= 2 && answer === "True" && latency < 2000, `${frames} frames in a second, answered in ${latency} ms`);
 await call("cancelCliModule", []);
 await page.waitForTimeout(800);
 const afterCancel = await page.evaluate(() => window.cliEvents.map((e) => e.state));

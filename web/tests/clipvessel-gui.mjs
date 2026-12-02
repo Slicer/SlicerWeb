@@ -151,6 +151,9 @@ console.log(`${stamp()} output after drag:  ${afterAuto}`);
 // a segmentation can be the input surface as well
 await page.evaluate(() => window.slicerWeb.bridge.evalPython(`
 seg = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLSegmentationNode", "Tube segmentation")
+# The surface is the segment, as made from a model: not converted to a labelmap (at 0.16 mm, 16 million voxels,
+# whose surface computed on the GPU takes most of a minute in software WebGL)
+seg.GetSegmentation().SetSourceRepresentationName("Closed surface")
 seg.CreateDefaultDisplayNodes()
 seg.AddSegmentFromClosedSurfaceRepresentation(slicer.util.getNode("Tube").GetMesh(), "Tube segment")
 `));
