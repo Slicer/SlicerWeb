@@ -96,7 +96,7 @@ def write_transforms(path, transforms):
 
     with h5py.File(str(path), "w") as handle:
         strings = h5py.special_dtype(vlen=bytes)
-        for name, value in (("ITKVersion", "5.4.7"),
+        for name, value in (("ITKVersion", "5.4.8"),
                             ("HDFVersion", "HDF5 library version: %s" % h5py.version.hdf5_version),
                             ("OSName", "SlicerWeb"),
                             ("OSVersion", _application_version())):

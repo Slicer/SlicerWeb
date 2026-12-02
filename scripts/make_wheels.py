@@ -206,11 +206,11 @@ def main():
     # slicerweb-itk-extra: the other ITK modules (e.g. filters used by extensions), installed with the
     # extensions that need them.
     itk_libs, core_itk = itk_libraries(args)
-    w = Wheel("slicerweb-itk", "5.4.7", summary="ITK shared libraries used by 3D Slicer, built for Pyodide (WebAssembly)")
+    w = Wheel("slicerweb-itk", "5.4.8", summary="ITK shared libraries used by 3D Slicer, built for Pyodide (WebAssembly)")
     for name in sorted(core_itk):
         w.add_file(itk_libs[name], "slicerweb_itk/" + name)
     w.write(args.out)
-    w = Wheel("slicerweb-itk-extra", "5.4.7", summary="Other ITK shared libraries (used by extensions), built for Pyodide")
+    w = Wheel("slicerweb-itk-extra", "5.4.8", summary="Other ITK shared libraries (used by extensions), built for Pyodide")
     for name in sorted(set(itk_libs) - core_itk):
         w.add_file(itk_libs[name], "slicerweb_itk/" + name)
     w.write(args.out)
