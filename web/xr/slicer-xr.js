@@ -32,7 +32,19 @@ const BASE = new URL("./", SCRIPT_URL);
 // --------------------------------------------------------------------------------- the log
 // What goes wrong in a headset is seen in no console one can read there: errors, warnings and this
 // script's own messages are sent to the server (xr/log: web/vite.xr.ts prints them), a second at a time.
-const remoteLog = (() => {
+// Only to a server that takes them: SlicerWeb's own, dev and serve, which say so in a Server-Timing
+// header of the page (slicerweb-xr-log). A published application's server (GitHub Pages, a site that
+// embeds SlicerWeb) has no xr/log: there nothing is sent, and the console is left as it is. (The page
+// can read the header in a secure context only, which WebXR needs anyway.)
+const SERVER_TAKES_LOG = (() => {
+  try {
+    const timing = performance.getEntriesByType?.("navigation")?.[0]?.serverTiming ?? [];
+    return timing.some((metric) => metric.name === "slicerweb-xr-log");
+  } catch {
+    return false;
+  }
+})();
+const remoteLog = !SERVER_TAKES_LOG ? () => {} : (() => {
   const pending = [];
   let timer = null;
   const send = () => {
@@ -68,7 +80,7 @@ const remoteLog = (() => {
 // How the page came to be loaded (a "reload" that nobody asked for is the browser starting a tab
 // again that crashed - out of memory, say), and when it is gone: a page that ends without saying
 // so did not end on its own
-{
+if (SERVER_TAKES_LOG) {
   const navigation = performance.getEntriesByType?.("navigation")?.[0]?.type ?? "unknown";
   const memory = navigator.deviceMemory ? `, device memory ${navigator.deviceMemory} GB` : "";
   remoteLog("info", [`Slicer XR: page opened (${navigation})${memory}, ${navigator.userAgent}`]);
