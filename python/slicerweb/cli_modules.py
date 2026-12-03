@@ -13,6 +13,11 @@ implementation, so adding another one is a matter of writing the function.
 ``slicer.cli.run()`` and ``runSync()`` call these implementations, so scripted modules that use a
 CLI module work unchanged; anything else still raises an error that names the module.
 
+A CLI module can also be here as its own C++, called as a library: a few of Slicer's are compiled
+into the application, and those of the installed extensions are loaded from the libraries the
+extensions are built with (``loadLibraries``). Such a module describes itself, is offered like the
+others, and for an extension's module it is the C++ that ``slicer.cli.run()`` runs.
+
 What is not done here: a parent transform on an input node is ignored (the real modules resample
 through it), and the implementations work on the whole volume rather than streaming it.
 """
@@ -37,6 +42,10 @@ _DESCRIPTIONS = None
 #: The logics of the CLI modules built in as C++. The application logic only keeps a weak pointer to
 #: a module's logic - on the desktop the module object owns it - so they are held here instead.
 _BUILT_IN_LOGICS = {}
+#: The CLI modules (lower case names) that are here as the C++ of an extension, loaded from its library
+_FROM_LIBRARIES = set()
+#: The CLI modules (lower case names) that are registered with the module manager
+_OFFERED = set()
 
 #: What a parameter of each XML tag is, and what kind of node it takes.
 _NODE_TYPES = {
@@ -90,8 +99,11 @@ def _parameter(element):
 
 
 def _parse_description(path):
-    root = ElementTree.parse(path).getroot()
-    name = os.path.splitext(os.path.basename(path))[0]
+    return _describe(ElementTree.parse(path).getroot(), os.path.splitext(os.path.basename(path))[0])
+
+
+def _describe(root, name):
+    """A CLI module as the panel and the module manager need it, from its XML description."""
     groups = []
     for group in root.findall("parameters"):
         parameters = [_parameter(p) for p in group if p.tag not in ("label", "description")]
@@ -127,6 +139,16 @@ def descriptions():
                 logger.exception("Could not read the CLI module description %s", path)
                 continue
             _DESCRIPTIONS[description["name"].lower()] = description
+        # A CLI module that is here as its own C++ carries its description (one of an extension has
+        # no XML file among those of the application)
+        factory = getattr(slicer, "vtkSlicerWebCLIModule", None)
+        for name in builtInNames():
+            if name.lower() in _DESCRIPTIONS:
+                continue
+            try:
+                _DESCRIPTIONS[name.lower()] = _describe(ElementTree.fromstring(factory.GetXMLDescription(name)), name)
+            except Exception:
+                logger.exception("Could not read the description that the CLI module %s has of itself", name)
     return _DESCRIPTIONS
 
 
@@ -140,16 +162,48 @@ def implementation(name):
 
 
 def builtInNames():
-    """The CLI modules of Slicer that are compiled into this application as C++."""
+    """The CLI modules that are here as their own C++: those of Slicer that are compiled into this
+    application, and those of extensions, loaded from their libraries (loadLibraries)."""
     factory = getattr(slicer, "vtkSlicerWebCLIModule", None)
     if factory is None:
         return []
     return [name for name in (factory.GetModuleNames() or "").split(";") if name]
 
 
+def loadLibraries():
+    """Load the CLI modules that installed extensions have as libraries.
+
+    An extension's CLI module is built as ``lib/Slicer-X.Y/cli-modules/lib<Name>Lib.so`` (see
+    cmake/SlicerWebMacroBuildCLI.cmake): the module's own C++, which is then called as the modules
+    compiled into the application are. Nothing here needs the application, so the worker that runs
+    a module calls this too. Returns the names of the modules that were loaded this time.
+    """
+    global _DESCRIPTIONS
+
+    from . import libs
+
+    factory = getattr(slicer, "vtkSlicerWebCLIModule", None)
+    libraryDirectory = libs.slicer_lib_dir()
+    if factory is None or not hasattr(factory, "LoadModuleLibrary") or not libraryDirectory:
+        return []
+    known = set(builtInNames())
+    loaded = []
+    for path in sorted(glob.glob(os.path.join(libraryDirectory, "cli-modules", "lib*Lib.so"))):
+        name = os.path.basename(path)[len("lib"):-len("Lib.so")]
+        if not name or name in known:
+            continue
+        if factory.LoadModuleLibrary(name, path):
+            loaded.append(name)
+        else:
+            logger.warning("The CLI module %s of an extension could not be loaded from %s", name, path)
+    if loaded:
+        _DESCRIPTIONS = None   # read again, with the descriptions of these
+    return loaded
+
+
 def runnable(name):
-    """Whether this CLI module can be run here, as Slicer's own C++ or as a Python stand-in."""
-    return implementation(name) is not None or str(name) in builtInNames()
+    """Whether this CLI module can be run here, as its own C++ or as a Python stand-in."""
+    return implementation(name) is not None or str(name).lower() in {n.lower() for n in builtInNames()}
 
 
 def defaultValues(description):
@@ -192,10 +246,50 @@ def _node_or_value(value):
     return value
 
 
+def _set_node_parameters(cliNode, parameters):
+    """The parameters of a run on its node, as slicer.cli of desktop Slicer sets them."""
+    for key, value in (parameters or {}).items():
+        if isinstance(value, str):
+            cliNode.SetParameterAsString(key, value)
+        elif isinstance(value, bool):
+            cliNode.SetParameterAsBool(key, value)
+        elif isinstance(value, int):
+            cliNode.SetParameterAsInt(key, value)
+        elif isinstance(value, float):
+            cliNode.SetParameterAsDouble(key, value)
+        elif isinstance(value, slicer.vtkMRMLNode):
+            cliNode.SetParameterAsNode(key, value)
+        elif isinstance(value, (list, tuple)):
+            cliNode.SetParameterAsString(key, ", ".join(str(v) for v in value))
+        elif value is not None:
+            logger.warning("CLI parameter %s has a value of a kind that cannot be passed: %s", key, type(value).__name__)
+
+
+def _run_compiled(logic, node, parameters, update_display=True):
+    """Run a CLI module's own C++ in the page, through its logic, as desktop Slicer runs a CLI module
+    that is a library: the nodes go to files, the module's entry point is called, the files it wrote
+    are read back. It is done when this returns; how it went is on the node, as on the desktop."""
+    cliNode = node if node is not None else logic.CreateNodeInScene()
+    _set_node_parameters(cliNode, parameters)
+    logic.ApplyAndWait(cliNode, bool(update_display))
+    if cliNode.GetStatusString() != "Completed":
+        logger.warning("CLI module %s %s: %s", cliNode.GetName(), cliNode.GetStatusString().lower(),
+                       cliNode.GetErrorText() or "no message")
+    return cliNode
+
+
 def run(module, node=None, parameters=None, wait_for_completion=False, **kwargs):
-    """slicer.cli.run() for the browser: runs the Python implementation of the CLI module."""
+    """slicer.cli.run() for the browser.
+
+    A CLI module of an extension that is here as its own C++ runs that. Otherwise the Python
+    implementation of the module runs - also for the modules compiled into the application that
+    have one, which is quicker here than their C++, as nothing goes through files.
+    """
     name = getattr(module, "name", str(module)).lower()
     implementation = _IMPLEMENTATIONS.get(name)
+    compiled = next((logic for known, logic in _BUILT_IN_LOGICS.items() if known.lower() == name), None)
+    if compiled is not None and (implementation is None or name in _FROM_LIBRARIES):
+        return _run_compiled(compiled, node, parameters, kwargs.get("update_display", True))
     if implementation is None:
         raise RuntimeError(f"CLI module {getattr(module, 'name', module)} is not available in the web browser")
     # This runs here and now, which is what a scripted module calling it expects. Where Slicer's own
@@ -660,28 +754,49 @@ def _decimation(parameters):
 
 # ---------------------------------------------------------------------------- registration
 def install():
-    """Use the Python implementations for slicer.cli.run()/runSync(), and offer them as modules."""
+    """Make slicer.cli.run()/runSync() run the CLI modules that are here, and offer them as modules."""
     import slicer.cli
 
     slicer.cli.run = run
     slicer.cli.runSync = runSync
+    refresh()
 
+
+def installed():
+    """Whether slicer.cli runs the modules here (install() has been called)."""
+    import slicer.cli
+
+    return getattr(slicer.cli, "run", None) is run
+
+
+def refresh():
+    """Offer the CLI modules that are here now: at startup, and again when an extension has been
+    installed, which may have CLI modules of its own (the module manager calls this as it looks for
+    the new modules). Returns the names of the modules that are offered for the first time."""
+    _FROM_LIBRARIES.update(name.lower() for name in loadLibraries())
     _installBuiltIn()
 
     manager = slicer.app.moduleManager()
     offered = []
-    # Slicer's own C++ modules are offered alongside the Python stand-ins, and are preferred when a
-    # module has both (see slicerweb.cli_job).
+    # A module's own C++ is offered alongside the Python stand-ins, and is preferred when a module
+    # has both (see slicerweb.cli_job).
     for name in sorted(set(_IMPLEMENTATIONS) | {n.lower() for n in builtInNames()}):
+        if name in _OFFERED:
+            continue
         found = description(name)
         if found is None:
-            # A module of an extension, whose XML is not shipped here: it has no panel, but a
-            # scripted module asking for slicer.modules.<name> has to find something to run
-            setattr(slicer.modules, name, _Unlisted(name))
+            # A module of an extension that is not installed (the XML of an extension's module comes
+            # with its library): it has no panel, but a scripted module asking for
+            # slicer.modules.<name> has to find something to run
+            if not isinstance(getattr(slicer.modules, name, None), _Unlisted):
+                setattr(slicer.modules, name, _Unlisted(name))
             continue
         manager.registerLoadableModule(CliModuleDescriptor(found, _IMPLEMENTATIONS.get(name)))
+        _OFFERED.add(name)
         offered.append(found["name"])
-    logger.info("CLI modules: %s", ", ".join(offered) or "none")
+    if offered:
+        logger.info("CLI modules: %s", ", ".join(offered))
+    return offered
 
 
 def _installBuiltIn():
@@ -700,17 +815,18 @@ def _installBuiltIn():
     appLogic = slicer.app.applicationLogic()
     for name in (factory.GetModuleNames() or "").split(";"):
         name = name.strip()
-        if not name:
+        if not name or name in _BUILT_IN_LOGICS:
             continue
         logic = factory.CreateLogic(name)
         if logic is None:
-            logger.warning("The CLI module %s is built in but its logic could not be made", name)
+            logger.warning("The CLI module %s is here as C++ but its logic could not be made", name)
             continue
         logic.SetMRMLScene(slicer.mrmlScene)
         logic.SetMRMLApplicationLogic(appLogic)
         _BUILT_IN_LOGICS[name] = logic
         appLogic.SetModuleLogic(name, logic)
-        logger.info("CLI module %s is built in and runs in the page", name)
+        logger.info("CLI module %s is %s and runs in the page", name,
+                    "loaded from an extension's library" if name.lower() in _FROM_LIBRARIES else "built in")
 
 
 def builtIn(name):

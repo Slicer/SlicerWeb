@@ -1,5 +1,5 @@
 /// \file vtkSlicerWebCLIModule.h
-/// \brief CLI modules that are built into the application.
+/// \brief CLI modules that the application can call: built into it, or loaded from an extension.
 ///
 /// A CLI module is a separate program in desktop Slicer: Slicer writes the chosen nodes to files,
 /// runs the program with their paths on its command line, and reads back the files it wrote. A web
@@ -12,6 +12,10 @@
 /// entry point, which is what vtkSlicerCLIModuleLogic::ApplyTask calls. Registering that logic with
 /// the application logic under the module's name is all the C++ that asks for it needs
 /// (vtkSlicerCropVolumeLogic looks up "ResampleScalarVectorDWIVolume" that way).
+///
+/// A CLI module of an extension is such a library too, a file of its own that is loaded when asked
+/// for (LoadModuleLibrary): lib<Name>Lib.so, built by SEMMacroBuildCLI of SlicerWeb
+/// (cmake/SlicerWebMacroBuildCLI.cmake). Once loaded it is a module as the built-in ones are.
 
 #ifndef __vtkSlicerWebCLIModule_h
 #define __vtkSlicerWebCLIModule_h
@@ -29,15 +33,23 @@ public:
   vtkTypeMacro(vtkSlicerWebCLIModule, vtkObject);
   void PrintSelf(ostream& os, vtkIndent indent) override;
 
-  /// Names of the CLI modules built into this application.
+  /// Names of the CLI modules that can be called, separated by semicolons: those built into this
+  /// application, then those loaded from libraries.
   static const char* GetModuleNames();
 
-  /// The logic that runs this module, or nullptr if it is not built in.
+  /// Load the library of a CLI module (lib<Name>Lib.so of an extension) and add the module to
+  /// those that can be called. The library has the module's entry point and XML description under
+  /// the module's name (<Name>_ModuleEntryPoint, <Name>_XMLModuleDescription).
+  /// Returns false, with a warning that says why, if it cannot be loaded or is not such a library.
+  /// A module that is already there (built in, or loaded before) is kept, and true is returned.
+  static bool LoadModuleLibrary(const char* moduleName, const char* libraryPath);
+
+  /// The logic that runs this module, or nullptr if there is no such module.
   /// The caller owns the logic; it still needs its scene and application logic.
   VTK_NEWINSTANCE
   static vtkSlicerCLIModuleLogic* CreateLogic(const char* moduleName);
 
-  /// The XML the module describes itself with, or nullptr if it is not built in.
+  /// The XML the module describes itself with, or nullptr if there is no such module.
   static const char* GetXMLDescription(const char* moduleName);
 
 protected:

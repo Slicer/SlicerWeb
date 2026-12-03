@@ -94,6 +94,18 @@ with the variables of its `SlicerConfig.cmake`, as for any Slicer (`Slicer_BUILD
 `OFF`, `Slicer_BUILD_CLI` is `OFF`). Such changes belong in the extension's own repository; until
 they are merged upstream, the description file points at a fork that has them.
 
+A CLI module of an extension needs no such change. `SEMMacroBuildCLI` (and `slicerMacroBuildCLI`)
+builds it from the same sources as on the desktop, with the command line parser that GenerateCLP
+writes from its XML description - as a library, `lib/Slicer-X.Y/cli-modules/lib<Name>Lib.so`, with
+the XML beside it, not as a program (`cmake/SlicerWebMacroBuildCLI.cmake`; GenerateCLP for the
+machine doing the build is stage `12-sem-compiletools`). Desktop Slicer can call a CLI module that
+is a library instead of starting a program, and that is what the application does: it loads the
+libraries of the installed extensions, offers each module with the panel its XML describes, runs it
+in a worker from the panel and in the page for `slicer.cli.run()`
+(`SlicerWebCore/vtkSlicerWebCLIModule`, `python/slicerweb/cli_modules.py`). The Extensions Manager
+lists it among the extension's modules. Decimation of SurfaceToolbox is built this way, from the
+extension as it is upstream; `web/tests/extension-cli-modules.mjs` covers it.
+
 `slicerweb.cmake_options` in a description file adds CMake options, for when a build needs to be
 told something the extension cannot tell by itself. Patches in `patches/<Name>/` are applied to a
 fetched source; they are for the libraries SlicerWeb builds itself (Slicer, VTK, ITK, ...).

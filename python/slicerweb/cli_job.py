@@ -149,8 +149,14 @@ def _runBuiltIn(scene, name, values, nodes):
     """
     import slicer
 
+    from . import cli_modules
+
     factory = getattr(slicer, "vtkSlicerWebCLIModule", None)
-    if factory is None or factory.GetXMLDescription(name) is None:
+    if factory is None:
+        return False
+    # The modules that the installed extensions have as libraries are loaded here as in the page
+    cli_modules.loadLibraries()
+    if factory.GetXMLDescription(name) is None:
         return False
     logic = factory.CreateLogic(name)
     if logic is None:
@@ -177,9 +183,9 @@ def _runBuiltIn(scene, name, values, nodes):
     logic.SetMRMLApplicationLogic(applicationLogic)
 
     cliNode = logic.CreateNodeInScene()
-    for parameter, value in values.items():
-        if value is not None and value != "":
-            cliNode.SetParameterAsString(parameter, str(value))
+    # (set by their kind, as slicer.cli does: a flag that is on is "true" on the node, not "True")
+    cli_modules._set_node_parameters(cliNode, {parameter: value for parameter, value in values.items()
+                                               if value is not None and value != ""})
     for parameter, node in nodes.items():
         cliNode.SetParameterAsString(parameter, node.GetID())
 

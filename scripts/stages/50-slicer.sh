@@ -12,6 +12,7 @@ cmake -Wno-dev -S /work -B "$B" "${SW_CMAKE_SIDE_ARGS[@]}" "${SW_OPENGL_ARGS[@]}
   -DITK_DIR="$SW_INSTALL/itk/lib/cmake/ITK-5.4" \
   -DTeem_DIR="$SW_BUILD/teem" \
   -DSlicerExecutionModel_DIR="$SW_BUILD/sem" \
+  -DSlicerWeb_GENERATECLP_EXECUTABLE="$SW_INSTALL/sem-compiletools/bin/GenerateCLP" \
   -DRapidJSON_DIR="$SW_INSTALL/rapidjson/lib/cmake/RapidJSON" \
   -DJsonCpp_DIR="$SW_INSTALL/jsoncpp/lib/cmake/jsoncpp" \
   -DJsonCpp_INCLUDE_DIR="$SW_INSTALL/jsoncpp/include" \

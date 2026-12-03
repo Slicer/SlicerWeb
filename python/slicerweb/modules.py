@@ -457,6 +457,12 @@ class ModuleManager:
             if loadable_dir not in sys.path:
                 sys.path.append(loadable_dir)  # e.g. vtkvmtk*Python modules of extensions
             self._register_described_loadable_modules(loadable_dir)
+        # CLI modules that an extension installed since the last load has as libraries (those that
+        # are here at startup are offered when the application installs slicer.cli)
+        from . import cli_modules
+
+        if cli_modules.installed():
+            cli_modules.refresh()
         # Python scripted modules of the application and of installed extensions (same folder as the
         # desktop application's lib/Slicer-X.Y/qt-scripted-modules)
         scripted_dir = libs.scripted_modules_lib_dir()

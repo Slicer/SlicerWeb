@@ -506,7 +506,10 @@ def write_extension_wheels(args, slicer_ver):
         meta["modules"] = sorted(
             {os.path.splitext(os.path.basename(f))[0] for f in w.files
              if "/qt-scripted-modules/" in f and f.count("/") == 4 and f.endswith(".py")}
-            | {os.path.basename(f).split(".")[0] for f in w.files if f.endswith(".slicerweb-module.json")})
+            | {os.path.basename(f).split(".")[0] for f in w.files if f.endswith(".slicerweb-module.json")}
+            # CLI modules, built as libraries (cmake/SlicerWebMacroBuildCLI.cmake): lib<Name>Lib.so
+            | {os.path.basename(f)[len("lib"):-len("Lib.so")] for f in w.files
+               if "/cli-modules/" in f and os.path.basename(f).startswith("lib") and f.endswith("Lib.so")})
         w.add_bytes(json.dumps(meta, indent=1), f"slicer_home/share/Slicer-{slicer_ver}/extensions/{name}.json")
         path = w.write(args.extensions_out)
         entry = dict(meta)

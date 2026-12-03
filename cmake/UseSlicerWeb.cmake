@@ -6,7 +6,8 @@
 #    with Slicer's own macros and Python-wrapped) are built. The Qt module class and widgets are not
 #    built: a module description file (<Name>.slicerweb-module.json) is installed instead, from which
 #    the SlicerWeb module manager creates the module (logic) like qSlicerLoadableModule does.
-#  - CLI modules are not built (they need a worker/process runner; see the SlicerWeb plan).
+#  - CLI modules are built as libraries (lib/Slicer-X.Y/cli-modules/lib<Name>Lib.so) that the application
+#    loads and calls, not as programs (cmake/SlicerWebMacroBuildCLI.cmake).
 #  - Extension packaging (CPack) is replaced by wheel packaging (scripts/make_wheels.py).
 
 if(NOT DEFINED EXTENSION_NAME)
@@ -160,17 +161,8 @@ function(ctkMacroBuildQtDesignerPlugin)
   message(STATUS "SlicerWeb: Qt Designer plugin ${MY_NAME} is not built")
 endfunction()
 
-# CLI modules are not built
-function(SEMMacroBuildCLI)
-  cmake_parse_arguments(MY "" "NAME" "" ${ARGN})
-  message(STATUS "SlicerWeb: CLI module ${MY_NAME} is not built")
-endfunction()
-function(slicerMacroBuildCLI)
-  SEMMacroBuildCLI(${ARGN})
-endfunction()
-function(slicerMacroBuildScriptedCLI)
-  SEMMacroBuildCLI(${ARGN})
-endfunction()
+# CLI modules: built as libraries that the application calls (SEMMacroBuildCLI, slicerMacroBuildCLI)
+include(${SlicerWeb_CMAKE_DIR}/SlicerWebMacroBuildCLI.cmake)
 
 # Tests are not built
 function(slicer_add_python_unittest)

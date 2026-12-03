@@ -7,9 +7,11 @@
 
 #include <vtkObjectFactory.h>
 
+#include <dlfcn.h>
+
 #include <cstdio>
-#include <cstring>
 #include <string>
+#include <vector>
 
 // The modules linked in from Modules/CLI. Each of them declares its entry point and the XML it
 // describes itself with under the same names; they are compiled with the module's name in front of
@@ -23,27 +25,33 @@ SLICERWEB_CLI_MODULE(MedianImageFilter)
 
 namespace
 {
-struct BuiltInModule
+struct CLIModule
 {
-  const char* Name;
+  std::string Name;
   int (*EntryPoint)(int argc, char* argv[]);
   const char* XML;
 };
 
-const BuiltInModule BuiltInModules[] = {
-  { "ResampleScalarVectorDWIVolume", &ResampleScalarVectorDWIVolume_ModuleEntryPoint, ResampleScalarVectorDWIVolume_XMLModuleDescription },
-  { "MedianImageFilter", &MedianImageFilter_ModuleEntryPoint, MedianImageFilter_XMLModuleDescription },
-};
+/// The modules that can be called: those linked in, then those loaded from libraries
+/// (vtkSlicerWebCLIModule::LoadModuleLibrary).
+std::vector<CLIModule>& Modules()
+{
+  static std::vector<CLIModule> modules = {
+    { "ResampleScalarVectorDWIVolume", &ResampleScalarVectorDWIVolume_ModuleEntryPoint, ResampleScalarVectorDWIVolume_XMLModuleDescription },
+    { "MedianImageFilter", &MedianImageFilter_ModuleEntryPoint, MedianImageFilter_XMLModuleDescription },
+  };
+  return modules;
+}
 
-const BuiltInModule* FindModule(const char* name)
+const CLIModule* FindModule(const char* name)
 {
   if (name == nullptr)
   {
     return nullptr;
   }
-  for (const BuiltInModule& module : BuiltInModules)
+  for (const CLIModule& module : Modules())
   {
-    if (strcmp(module.Name, name) == 0)
+    if (module.Name == name)
     {
       return &module;
     }
@@ -71,32 +79,66 @@ void vtkSlicerWebCLIModule::PrintSelf(ostream& os, vtkIndent indent)
 const char* vtkSlicerWebCLIModule::GetModuleNames()
 {
   static std::string names;
-  if (names.empty())
+  names.clear();
+  for (const CLIModule& module : Modules())
   {
-    for (const BuiltInModule& module : BuiltInModules)
-    {
-      names += (names.empty() ? "" : ";");
-      names += module.Name;
-    }
+    names += (names.empty() ? "" : ";");
+    names += module.Name;
   }
   return names.c_str();
 }
 
 //----------------------------------------------------------------------------
+bool vtkSlicerWebCLIModule::LoadModuleLibrary(const char* moduleName, const char* libraryPath)
+{
+  if (moduleName == nullptr || libraryPath == nullptr || moduleName[0] == 0)
+  {
+    vtkGenericWarningMacro("LoadModuleLibrary: a module name and the path of its library are needed");
+    return false;
+  }
+  if (FindModule(moduleName) != nullptr)
+  {
+    return true;
+  }
+  // The library stays loaded: the module's entry point and description are used from now on
+  void* library = dlopen(libraryPath, RTLD_NOW | RTLD_LOCAL);
+  if (library == nullptr)
+  {
+    const char* reason = dlerror();
+    vtkGenericWarningMacro("The library of the CLI module " << moduleName << " could not be loaded (" << libraryPath
+                                                            << "): " << (reason ? reason : "no reason given"));
+    return false;
+  }
+  // The names the module is compiled with (cmake/SlicerWebMacroBuildCLI.cmake)
+  const std::string name = moduleName;
+  void* entryPoint = dlsym(library, (name + "_ModuleEntryPoint").c_str());
+  void* description = dlsym(library, (name + "_XMLModuleDescription").c_str());
+  if (entryPoint == nullptr || description == nullptr)
+  {
+    vtkGenericWarningMacro(<< libraryPath << " is not the library of the CLI module " << moduleName << ": it has no " << name
+                           << (entryPoint == nullptr ? "_ModuleEntryPoint" : "_XMLModuleDescription"));
+    dlclose(library);
+    return false;
+  }
+  Modules().push_back({ name, reinterpret_cast<int (*)(int, char*[])>(entryPoint), static_cast<const char*>(description) });
+  return true;
+}
+
+//----------------------------------------------------------------------------
 const char* vtkSlicerWebCLIModule::GetXMLDescription(const char* moduleName)
 {
-  const BuiltInModule* module = FindModule(moduleName);
+  const CLIModule* module = FindModule(moduleName);
   return module ? module->XML : nullptr;
 }
 
 //----------------------------------------------------------------------------
 vtkSlicerCLIModuleLogic* vtkSlicerWebCLIModule::CreateLogic(const char* moduleName)
 {
-  const BuiltInModule* module = FindModule(moduleName);
+  const CLIModule* module = FindModule(moduleName);
   if (module == nullptr)
   {
     vtkGenericWarningMacro("No CLI module named " << (moduleName ? moduleName : "(none)")
-                                                  << " is built into this application");
+                                                  << " is built into this application or loaded from a library");
     return nullptr;
   }
 

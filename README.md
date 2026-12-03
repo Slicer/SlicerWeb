@@ -32,10 +32,11 @@ another layout; all the arguments are listed in [docs/embedding.md](docs/embeddi
   Transforms, Crop Volume, Colors, Terminologies, Tables, Plots, Sequences, Scene Views, Texts and
   Data, each with a web GUI over the module's own logic. Python scripted modules run through a
   `qt`/`ctk` compatibility layer, including their `.ui` files.
-- **CLI modules**: a program cannot be started from a page, so a CLI module is either one of
-  Slicer's own compiled in and run through `vtkSlicerCLIModuleLogic`, or a Python implementation of
-  it. Either way the GUI is built from the module's XML, and the work runs in a worker so the views
-  keep drawing.
+- **CLI modules**: a program cannot be started from a page, so a CLI module is its own C++ called
+  as a library through `vtkSlicerCLIModuleLogic` - one of Slicer's compiled in, or one of an
+  extension, built from the extension's sources and loaded from its library - or a Python
+  implementation of it. Either way the GUI is built from the module's XML, and the work runs in a
+  worker so the views keep drawing.
 - **Extensions**: built as wheels and installed from an index at runtime — SlicerVMTK, SlicerHeart,
   MarkupsToModel, SimVascular, SlicerIGSIO, SlicerIGT, SlicerRT (without Plastimatch and DICOM)
   and SlicerElastix (registering with the elastix of ITK-Wasm, in a worker) are built by this
