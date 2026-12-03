@@ -1,0 +1,58 @@
+From 2229c0f2dfc0391f408de212bc0d800718a29067 Mon Sep 17 00:00:00 2001
+From: SlicerWeb <slicerweb@example.invalid>
+Date: Thu, 3 Dec 2026 02:10:29 +0000
+Subject: [PATCH] BUG: Write all faces of a mesh that has material names but no
+ material ids
+
+vtkOBJWriter wrote the faces by material when the input had the names of
+materials (the MaterialNames field data array that vtkOBJReader makes),
+reading the material of each face from the MaterialIds cell data array
+without checking that it is there. A filter may keep field data and not
+cell data: vtkQuadricDecimation and vtkDecimatePro do, so a mesh read
+from an OBJ file that names a material, decimated and written again, had
+no MaterialIds. The writer then read through a null pointer: a crash, or
+(in WebAssembly, where address 0 can be read) a file with only the first
+faces - 256 of 2496.
+
+The faces are written by material only if each face has a material;
+otherwise they are written without materials.
+---
+ IO/Geometry/vtkOBJWriter.cxx | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/IO/Geometry/vtkOBJWriter.cxx b/IO/Geometry/vtkOBJWriter.cxx
+index cb65c36..7b2d651 100644
+--- a/IO/Geometry/vtkOBJWriter.cxx
++++ b/IO/Geometry/vtkOBJWriter.cxx
+@@ -306,15 +306,25 @@ void vtkOBJWriter::WriteData()
+     std::string mtlName = vtksys::SystemTools::GetFilenameName(baseName);
+     f << "usemtl " << mtlName << "\n";
+   }
+-  if (matNames)
++  // The material of each face. A filter may keep the names of the materials (field data) but not the
++  // material of each face (cell data), as the decimation filters do: the faces are then written
++  // without materials.
++  vtkIntArray* materialIds = nullptr;
++  if (matNames && polys)
++  {
++    materialIds = vtkIntArray::SafeDownCast(input->GetCellData()->GetArray("MaterialIds"));
++    if (materialIds && materialIds->GetNumberOfTuples() < polys->GetNumberOfCells())
++    {
++      materialIds = nullptr;
++    }
++  }
++  if (materialIds)
+   {
+     vtkIdType cellNpts;
+     const vtkIdType* indx;
+     polys->InitTraversal();
+     int validCell = polys->GetNextCell(cellNpts, indx);
+     vtkIdType faceIndex = 0;
+-    vtkIntArray* materialIds =
+-      vtkIntArray::SafeDownCast(input->GetCellData()->GetArray("MaterialIds"));
+     for (vtkIdType matIndex = 0; matIndex < matNames->GetNumberOfTuples(); ++matIndex)
+     {
+       std::string matName = matNames->GetValue(matIndex);
+-- 
+2.43.0
+
