@@ -238,6 +238,52 @@ check("still one GPU surface actor per labelmap layer, for its opaque and transl
   Number(await value(mapperCount)) === Number(await value(`slicer.util.getNode("seg").GetSegmentation().GetNumberOfLayers()`)), await value(mapperCount));
 await exec(`(lambda s: s.GetDisplayNode().SetSegmentOpacity3D(s.GetSegmentation().GetSegmentIdBySegmentName("sphere1"), 1.0))(slicer.util.getNode("seg"))`);
 
+// Ambient shadows: the scene is then rendered into a framebuffer of the shadows pass (vtkSSAOPass), whose depth buffer
+// has another format than the window's. Rays of translucent segments stop at the opaque geometry, whose depth the
+// mapper copies from there: if that copy fails, they stop at the depth of an earlier frame, and the segments break up
+// or disappear (until shadows are switched off and on again), or are drawn over what is in front of them.
+const boxPoint = JSON.parse(await value(`
+(lambda m: str([round(v, 2) for v in m.MultiplyPoint([20, 10, 15, 1])[:3]]))(
+    (lambda v, m: (v.GetIJKToRASMatrix(m), m)[1])(slicer.util.getNode("ref"), __import__("vtk").vtkMatrix4x4()))`));
+const setOpacities = (sphere1, sphere2, box) => exec(`
+(lambda s: [s.GetDisplayNode().SetSegmentOpacity3D(s.GetSegmentation().GetSegmentIdBySegmentName(name), opacity)
+            for name, opacity in (("sphere1", ${sphere1}), ("sphere2", ${sphere2}), ("box", ${box}))])(slicer.util.getNode("seg"))`);
+const setShadows = (on) => exec(`slicer.app.layoutManager().threeDWidget(0).mrmlViewNode().SetShadowsVisibility(${on ? "True" : "False"})`);
+/** Look at the scene from the opposite side (twice: as before). */
+const turnCamera = () => exec(`
+(lambda r: (r.GetActiveCamera().Azimuth(180), r.ResetCameraClippingRange()))(
+    slicer.app.layoutManager().threeDWidget(0).threeDView().renderWindow().GetRenderers().GetFirstRenderer())`);
+const seen = async () => {
+  await page.waitForTimeout(1500);
+  return { box: await colorAtWorld(boxPoint), sphere: await colorAtWorld(sphere1Center) };
+};
+const same = (a, b, tolerance) => near3(a.box, b.box, tolerance) && near3(a.sphere, b.sphere, tolerance);
+await setOpacities(0.5, 0.5, 0.5);
+const translucent = await seen();
+await setShadows(true);
+const translucentWithShadows = await seen();
+check("with ambient shadows, translucent segments are shown as without them", same(translucentWithShadows, translucent, 30),
+  `box ${translucentWithShadows.box} vs ${translucent.box}, sphere ${translucentWithShadows.sphere} vs ${translucent.sphere}`);
+// (seen from behind, the box is in front of the spheres)
+await setOpacities(0.5, 0.5, 1.0);
+await turnCamera();
+const behindBoxWithShadows = await seen();
+await setShadows(false);
+const behindBox = await seen();
+check("and are hidden by opaque geometry in front of them, as without shadows", same(behindBoxWithShadows, behindBox, 40),
+  `box ${behindBoxWithShadows.box} vs ${behindBox.box}, sphere ${behindBoxWithShadows.sphere} vs ${behindBox.sphere}`);
+check("  (the box hides the translucent sphere there)", near3(behindBox.sphere, behindBox.box, 40), `${behindBox.sphere} vs ${behindBox.box}`);
+// shadows switched on while segments are translucent, in a view that has moved since
+await setShadows(true);
+await turnCamera();
+await setOpacities(0.5, 0.5, 0.5);
+const translucentAgain = await seen();
+check("shadows switched on again, the view turned back: the translucent segments are shown as at first", same(translucentAgain, translucent, 30),
+  `box ${translucentAgain.box} vs ${translucent.box}, sphere ${translucentAgain.sphere} vs ${translucent.sphere}`);
+await setShadows(false);
+await setOpacities(1.0, 1.0, 1.0);
+await page.waitForTimeout(1000);
+
 // Clipping by the red slice plane, with caps
 await exec(`
 seg = slicer.util.getNode("seg")
