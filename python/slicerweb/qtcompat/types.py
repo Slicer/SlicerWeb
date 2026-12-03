@@ -660,8 +660,17 @@ class QAction(QObject):
     def setEnabled(self, v):
         self.enabled = v
 
+    def isEnabled(self):
+        return bool(self.enabled)
+
     def setVisible(self, v):
         self.visible = v
+
+    def isVisible(self):
+        return bool(self.visible)
+
+    def isCheckable(self):
+        return bool(self.checkable)
 
     def setIcon(self, icon):
         pass

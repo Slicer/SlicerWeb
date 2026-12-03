@@ -1644,6 +1644,22 @@ class qMRMLSubjectHierarchyTreeView(QWidget):
     def mrmlScene(self):
         return getattr(self, "_scene", None)
 
+    def subjectHierarchyNode(self):
+        """The subject hierarchy node of the tree's scene (of the application's scene, for a tree
+        that was not given one), which a module asks the tree for to look up the items it lists."""
+        import slicer
+
+        scene = self.mrmlScene() or slicer.mrmlScene
+        return slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(scene) if scene is not None else None
+
+    def header(self):
+        """The header of the tree (its resize modes have no effect: the tree is not drawn)."""
+        from .widgets import QHeaderView
+
+        if getattr(self, "_header", None) is None:
+            self._header = QHeaderView()
+        return self._header
+
     def model(self):
         return self._model
 

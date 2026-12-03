@@ -123,6 +123,18 @@ _array = _probed.GetMesh().GetPointData().GetArray("Sampled")
 _check("Probe Volume With Model samples the volume", _array is not None and [round(_array.GetValue(i), 3) for i in range(2)] == [3.0, 5.0],
        [_array.GetValue(i) for i in range(2)] if _array is not None else "no array")
 _check("and keeps the points where they were", _probed.GetMesh().GetPoint(1) == (4.0, 4.0, 10.0), _probed.GetMesh().GetPoint(1))
+
+# What SlicerHeart's SimplifiedViewer asks of an action and of a subject hierarchy tree in its panel
+_action = qt.QAction("An action")
+_action.setVisible(False)
+_action.setCheckable(True)
+_check("an action says whether it is visible, enabled and checkable", (_action.isVisible(), _action.isEnabled(), _action.isCheckable()) == (False, True, True),
+       (_action.isVisible(), _action.isEnabled(), _action.isCheckable()))
+_tree = slicer.qMRMLSubjectHierarchyTreeView()
+_check("a subject hierarchy tree gives the subject hierarchy node of the scene",
+       _tree.subjectHierarchyNode() is slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene))
+_tree.header().setSectionResizeMode(0, qt.QHeaderView.Stretch)
+_check("and has a header that takes resize modes", _tree.header() is _tree.header())
 json.dumps(_checks)
 `, "exec").then(() => window.slicerWeb.bridge.evalPython("json.dumps(_checks)", "eval")))).replace(/^'|'$/g, "").replace(/\\'/g, "'").replace(/\\\\/g, "\\"));
 
