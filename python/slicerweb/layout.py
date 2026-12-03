@@ -19,6 +19,8 @@ import vtk
 
 from . import host
 from .qtcompat.core import QObject, Signal, property_value
+from .qtcompat.mainwindow import OverlayHost
+from .qtcompat.widgets import QWidget
 
 logger = logging.getLogger("slicerweb.layout")
 
@@ -484,6 +486,8 @@ class LayoutManager(QObject):
         view.Start()
         self._views[layoutName] = view
         self._widgets[layoutName] = widget_cls(self, layoutName, view)
+        # (a module that hid the controller bar of this view before the layout changed finds it shown)
+        host.emit("view-widget", {"layoutName": layoutName, "controllerVisible": True})
         if makeAdaptive:
             from .volume_quality import AdaptiveVolumeQuality
 
@@ -541,6 +545,10 @@ class LayoutManager(QObject):
     def sliceWidget(self, name):
         widget = self._widgets.get(name)
         return widget if isinstance(widget, SliceWidget) else None
+
+    def viewWidgets(self):
+        """The widgets of the slice and 3D views that are shown (qMRMLLayoutManager::viewWidgets)."""
+        return [widget for _, widget in sorted(self._widgets.items())]
 
     @property
     def threeDViewCount(self):
@@ -648,7 +656,20 @@ class _ViewAdapter:
         return tuple(self._view.GetRenderWindow().GetSize())
 
 
-class SliceView(_ViewAdapter):
+class _ViewOverlay(OverlayHost):
+    """What a view is as a widget: a layer over the view in the page, which a module lays its own
+    widgets over (OverlayWidget(sliceWidget.sliceView()), as SlicerHeart's SimplifiedViewer puts
+    buttons in each view). See qtcompat/mainwindow.py."""
+
+    def __init__(self, layoutName, parent):
+        OverlayHost.__init__(self, f"[data-view-overlay='{layoutName}']", parent)
+
+
+class SliceView(_ViewAdapter, _ViewOverlay):
+    def __init__(self, view, layoutName, parent):
+        _ViewAdapter.__init__(self, view)
+        _ViewOverlay.__init__(self, layoutName, parent)
+
     def sliceViewInteractorStyle(self):
         return self._view.GetSliceViewInteractorStyle()
 
@@ -656,7 +677,11 @@ class SliceView(_ViewAdapter):
         return self._view.GetSliceNode()
 
 
-class ThreeDView(_ViewAdapter):
+class ThreeDView(_ViewAdapter, _ViewOverlay):
+    def __init__(self, view, layoutName, parent):
+        _ViewAdapter.__init__(self, view)
+        _ViewOverlay.__init__(self, layoutName, parent)
+
     def resetFocalPoint(self):
         self._view.ResetFocalPoint()
 
@@ -684,15 +709,66 @@ class ThreeDView(_ViewAdapter):
         return self._view.GetMRMLViewNode()
 
 
-class SliceWidget:
-    """Subset of qMRMLSliceWidget API: sliceLogic(), sliceView(), sliceController()."""
+class _ViewWidget(QWidget):
+    """What the widgets of the layout's views have in common: they are widgets as far as a module
+    looks for its own widgets in them (viewWidget.findChild(qt.QWidget, "viewOverlayWidget")), and
+    the page is told when a module hides the controller bar of the view."""
+
+    #: The class of desktop Slicer that this one stands for: isinstance(widget, slicer.qMRMLSliceWidget)
+    #: holds for it (qtcompat/mrmlwidgets.py)
+    _standsFor = ""
 
     def __init__(self, manager, layoutName, view):
+        super().__init__()
         self._manager = manager
         self._name = layoutName
         self._view = view
-        self._sliceView = SliceView(view)
-        self._controller = SliceController(view)
+        self._controllerVisible = True
+
+    def _setControllerVisible(self, visible):
+        self._controllerVisible = bool(visible)
+        host.emit("view-widget", {"layoutName": self._name, "controllerVisible": self._controllerVisible})
+
+    def resize(self, width, height=None):
+        self._manager.resizeView(self._name, *((width.width(), width.height()) if height is None else (width, height)))
+
+    def name(self):
+        return self._name
+
+
+class _ViewController:
+    """The controller bar of a view (qMRMLSliceControllerWidget, qMRMLThreeDViewControllerWidget):
+    shown or hidden."""
+
+    def __init__(self, widget):
+        self._widget = widget
+
+    def setVisible(self, visible):
+        self._widget._setControllerVisible(visible)
+
+    def isVisible(self):
+        return self._widget._controllerVisible
+
+    visible = property(isVisible, setVisible)
+
+    def show(self):
+        self.setVisible(True)
+
+    def hide(self):
+        self.setVisible(False)
+
+
+class SliceWidget(_ViewWidget):
+    """Subset of qMRMLSliceWidget API: sliceLogic(), sliceView(), sliceController()."""
+
+    _standsFor = "qMRMLSliceWidget"
+
+    def __init__(self, manager, layoutName, view):
+        super().__init__(manager, layoutName, view)
+        self.setObjectName(f"qMRMLSliceWidget{layoutName}")
+        self._sliceView = SliceView(view, layoutName, self)
+        self._controller = SliceController(self)
+        self._sliceOffsetSliderOrientation = 1   # Qt.Horizontal
 
     def sliceLogic(self):
         return self._view.GetSliceLogic()
@@ -718,21 +794,20 @@ class SliceWidget:
     def fitSliceToBackground(self):
         self.sliceLogic().FitSliceToAll()
 
-    def resize(self, width, height=None):
-        self._manager.resizeView(self._name, *((width.width(), width.height()) if height is None else (width, height)))
+    def setSliceOffsetSliderOrientation(self, orientation):
+        """Kept: the slice offset slider is in the controller bar, which lies along the top of the view."""
+        self._sliceOffsetSliderOrientation = orientation
 
-    def objectName(self):
-        return f"qMRMLSliceWidget{self._name}"
-
-    def name(self):
-        return self._name
+    def sliceOffsetSliderOrientation(self):
+        return self._sliceOffsetSliderOrientation
 
 
-class SliceController:
+class SliceController(_ViewController):
     """Subset of qMRMLSliceControllerWidget API."""
 
-    def __init__(self, view):
-        self._view = view
+    def __init__(self, widget):
+        super().__init__(widget)
+        self._view = widget._view
 
     def fitSliceToBackground(self):
         self._view.GetSliceLogic().FitSliceToAll()
@@ -816,14 +891,16 @@ class PlotWidget(_DataViewWidget):
         return self._viewNode
 
 
-class ThreeDWidget:
-    """Subset of qMRMLThreeDWidget API: threeDView(), mrmlViewNode(), viewLogic()."""
+class ThreeDWidget(_ViewWidget):
+    """Subset of qMRMLThreeDWidget API: threeDView(), mrmlViewNode(), viewLogic(), threeDController()."""
+
+    _standsFor = "qMRMLThreeDWidget"
 
     def __init__(self, manager, layoutName, view):
-        self._manager = manager
-        self._name = layoutName
-        self._view = view
-        self._threeDView = ThreeDView(view)
+        super().__init__(manager, layoutName, view)
+        self.setObjectName(f"ThreeDWidget{layoutName}")
+        self._threeDView = ThreeDView(view, layoutName, self)
+        self._controller = _ViewController(self)
 
     def threeDView(self):
         return self._threeDView
@@ -835,10 +912,4 @@ class ThreeDWidget:
         return self._view.GetViewLogic()
 
     def threeDController(self):
-        return None
-
-    def resize(self, width, height=None):
-        self._manager.resizeView(self._name, *((width.width(), width.height()) if height is None else (width, height)))
-
-    def objectName(self):
-        return f"ThreeDWidget{self._name}"
+        return self._controller

@@ -12,6 +12,8 @@ import { store } from "../store";
 const props = defineProps<{ side: "left" | "right"; open: boolean; overlay?: boolean; tabs: { id: string; label: string }[];
   /** No strip to open the panel from: the toolbar has a button for it instead (a phone held upright). */
   noStrip?: boolean;
+  /** No title bar (with the button that collapses the panel): a module has hidden it. */
+  noHeader?: boolean;
   /** Its contents (header and body) shown, but not to be used: while 3D Slicer is loading, as the
    *  toolbar. The button that collapses the panel still works. */
   disabled?: boolean }>();
@@ -65,7 +67,7 @@ function startResize(e: PointerEvent) {
     :class="[overlay ? 'absolute inset-y-0 z-40 shadow-2xl ' + (side === 'left' ? 'left-0' : 'right-0') : 'relative shrink-0',
              side === 'left' ? 'pr-[4px]' : 'pl-[4px]']"
     :style="{ width: shownWidth + 'px' }">
-    <div class="flex h-[28px] shrink-0 items-center gap-[2px]">
+    <div v-if="!noHeader" class="flex h-[28px] shrink-0 items-center gap-[2px]">
       <button type="button" class="flex h-full w-[30px] items-center justify-center bg-muted text-muted-foreground hover:text-highlight"
         :class="side === 'right' ? 'order-first' : 'order-last'" :title="'Collapse panel'" @click="$emit('toggle')">
         <ChevronLeft v-if="side === 'left'" :size="16" />

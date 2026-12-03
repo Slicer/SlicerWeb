@@ -100,6 +100,15 @@ export const store = reactive({
   logs: [] as LogEntry[],
   leftPanelOpen: true,
   rightPanelOpen: true,
+  /** What a module shows of the application, through the main window it finds in Python
+   *  (slicerweb/qtcompat/mainwindow.py: slicer.util.setToolbarsVisible, the module panel's dock
+   *  widget, ...). A module that makes a viewer of its own out of the application hides them: the
+   *  toolbar with the Data panel, the module panel, its title bar, the module's help. */
+  mainWindow: { toolBarsVisible: true, menuBarVisible: true, logoVisible: true, modulePanelVisible: true,
+    modulePanelTitleVisible: true, moduleHelpVisible: true },
+  /** Views whose controller bar a module has hidden (qMRMLSliceWidget.sliceController().setVisible),
+   *  by layout name. */
+  viewControllersHidden: {} as Record<string, boolean>,
   // How wide each side panel is when it is open (dragged by its edge, OHIF's 280 px to start with;
   // the module panel is wider because module GUIs are). Kept here because the shell decides from
   // these whether a panel still fits beside the views or has to lie over them.

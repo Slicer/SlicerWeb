@@ -157,3 +157,76 @@ canvas.sw-view-canvas {
     var(--color-highlight, #5acce6) var(--sw-progress, 0%),
     rgb(255 255 255 / 0.15) var(--sw-progress, 0%));
 }
+
+/* Widgets that a module lays over the views or over a view, through the main window's central
+   widget or a view widget (slicerweb/qtcompat/mainwindow.py): each is placed in the layer by the
+   module, at the size it gave it. A button fills that size, in the colors of the application's
+   palette where the module set one (the look of the module's own application). */
+.sw-overlay-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sw-overlay-host > * {
+  position: absolute;
+  pointer-events: auto;
+}
+
+/* (what is in such a widget stays in its row or column: the module sized the widget for it) */
+.sw-overlay-host [data-layout] {
+  flex-wrap: nowrap;
+}
+
+.sw-overlay-host sw-button {
+  display: flex;
+}
+
+.sw-overlay-host sw-button > .sw-button {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--sw-qt-button, var(--color-secondary));
+  color: var(--sw-qt-button-text, var(--color-secondary-foreground));
+}
+
+.sw-overlay-host sw-button > .sw-button:hover {
+  filter: brightness(1.15);
+}
+
+/* (a checked button: darker, as a pressed one) */
+.sw-overlay-host sw-button > .sw-button.bg-primary {
+  background: var(--sw-qt-mid, var(--color-primary));
+}
+
+/* The menu of a button (QToolButton.setMenu), shown under it */
+.sw-qmenu-popup {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  min-width: 11rem;
+  flex-direction: column;
+  padding: 0.25rem 0;
+  border: 1px solid var(--color-input);
+  border-radius: 0.375rem;
+  background: var(--color-popover);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.4);
+}
+
+.sw-qmenu-item {
+  padding: 0.3rem 0.75rem;
+  color: var(--color-popover-foreground);
+  font-size: 13px;
+  text-align: left;
+}
+
+.sw-qmenu-item:hover {
+  background: var(--color-accent);
+}
+
+.sw-qmenu-item:disabled {
+  opacity: 0.4;
+}

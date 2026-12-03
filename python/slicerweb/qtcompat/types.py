@@ -44,6 +44,15 @@ class Qt:
     BlankCursor, SplitVCursor, SplitHCursor, PointingHandCursor, ForbiddenCursor = 10, 11, 12, 13, 14
     WhatsThisCursor, BusyCursor, OpenHandCursor, ClosedHandCursor = 15, 16, 17, 18
     WA_DeleteOnClose = 55
+    # other widget attributes, window flags, corners and dock areas that modules name (kept or
+    # ignored: the page draws the widgets)
+    WA_OpaquePaintEvent, WA_NoSystemBackground, WA_TransparentForMouseEvents, WA_TranslucentBackground = 4, 9, 51, 120
+    WA_AlwaysShowToolTips, WA_StyledBackground = 84, 93
+    Widget, Window, Dialog, Tool, ToolTip, Popup = 0x0, 0x1, 0x3, 0xB, 0xD, 0x9
+    FramelessWindowHint, WindowStaysOnTopHint, WindowTitleHint, WindowCloseButtonHint = 0x800, 0x40000, 0x1000, 0x8000000
+    TopLeftCorner, TopRightCorner, BottomLeftCorner, BottomRightCorner = 0, 1, 2, 3
+    LeftDockWidgetArea, RightDockWidgetArea, TopDockWidgetArea, BottomDockWidgetArea = 0x1, 0x2, 0x4, 0x8
+    FastTransformation, SmoothTransformation = 0, 1
     NoFocus, StrongFocus = 0, 11
     red, green, blue, black, white, gray, yellow, cyan, magenta = range(7, 16)
     AscendingOrder, DescendingOrder = 0, 1
@@ -316,6 +325,35 @@ class QRect:
     def size(self):
         return QSize(self._w, self._h)
 
+    # The edges and corners, as Qt counts them: the right and bottom edges are the last pixels of
+    # the rectangle (x + width - 1)
+    def left(self):
+        return self._x
+
+    def top(self):
+        return self._y
+
+    def right(self):
+        return self._x + self._w - 1
+
+    def bottom(self):
+        return self._y + self._h - 1
+
+    def topLeft(self):
+        return QPoint(self.left(), self.top())
+
+    def topRight(self):
+        return QPoint(self.right(), self.top())
+
+    def bottomLeft(self):
+        return QPoint(self.left(), self.bottom())
+
+    def bottomRight(self):
+        return QPoint(self.right(), self.bottom())
+
+    def center(self):
+        return QPoint(self._x + self._w // 2, self._y + self._h // 2)
+
     def __call__(self):
         # a Qt property read as a getter, as PythonQt allows (screen.availableGeometry())
         return self
@@ -330,6 +368,74 @@ class QPoint:
 
     def y(self):
         return self._y
+
+    def __add__(self, other):
+        return QPoint(self._x + other.x(), self._y + other.y())
+
+    def __sub__(self, other):
+        return QPoint(self._x - other.x(), self._y - other.y())
+
+    def __eq__(self, other):
+        return isinstance(other, QPoint) and (self._x, self._y) == (other._x, other._y)
+
+    def __hash__(self):
+        return hash((self._x, self._y))
+
+
+class QMargins:
+    def __init__(self, left=0, top=0, right=0, bottom=0):
+        self._margins = (left, top, right, bottom)
+
+    def left(self):
+        return self._margins[0]
+
+    def top(self):
+        return self._margins[1]
+
+    def right(self):
+        return self._margins[2]
+
+    def bottom(self):
+        return self._margins[3]
+
+
+class QPalette:
+    """The colors of the application or of a widget, by role. They are kept; the page has its own
+    colors, of which the application's palette changes those of the widgets that a module lays
+    over the views (qtcompat/mainwindow.py)."""
+
+    # ColorRole
+    WindowText, Button, Light, Midlight, Dark, Mid, Text, BrightText, ButtonText, Base, Window, Shadow = range(12)
+    Highlight, HighlightedText, Link, LinkVisited, AlternateBase, NoRole, ToolTipBase, ToolTipText, PlaceholderText = range(12, 21)
+    Accent = 21
+    Foreground, Background = WindowText, Window
+    # ColorGroup
+    Active, Disabled, Inactive = 0, 1, 2
+    Normal = Active
+
+    #: What the page looks like where nothing was set: light text on a dark background
+    _DEFAULTS = {Text: "#dfe6f5", WindowText: "#dfe6f5", ButtonText: "#dfe6f5", BrightText: "#ffffff",
+                 Window: "#0d1321", Base: "#0d1321", AlternateBase: "#131b2e", Button: "#1f2a44",
+                 Highlight: "#5acce6", HighlightedText: "#0d1321"}
+
+    def __init__(self, *args):
+        self._colors = dict(args[0]._colors) if args and isinstance(args[0], QPalette) else {}
+
+    def setColor(self, *args):
+        """setColor(role, color) or setColor(group, role, color)."""
+        role, color = args[-2], args[-1]
+        self._colors[int(role)] = QColor(color)
+
+    def setBrush(self, *args):
+        self.setColor(*args)
+
+    def color(self, *args):
+        """color(role) or color(group, role)."""
+        role = int(args[-1])
+        return self._colors.get(role) or QColor(self._DEFAULTS.get(role, "#808080"))
+
+    def brush(self, *args):
+        return self.color(*args)
 
 
 class QColor:
@@ -400,9 +506,14 @@ class QIcon:
 
     def __init__(self, *args):
         self._path = args[0] if args and isinstance(args[0], str) else None
+        # An icon made of a pixmap that was loaded from data (a drawing a module colored itself):
+        # shown from that data
+        self._url = getattr(args[0], "_dataUrl", None) if args and isinstance(args[0], (QPixmap, QIcon)) else None
+        if args and isinstance(args[0], QIcon):
+            self._path, self._url = args[0]._path, args[0]._url
 
     def isNull(self):
-        return self._path is None
+        return self._path is None and self._url is None
 
     def addFile(self, *args):
         pass
@@ -447,9 +558,50 @@ class QImage:
 class QPixmap:
     def __init__(self, *args):
         self._image = None
+        self._dataUrl = None   # the picture it was loaded from (loadFromData), which the page can show
+        self._size = (int(args[0]), int(args[1])) if len(args) >= 2 and all(isinstance(a, (int, float)) for a in args[:2]) else (0, 0)
 
     def isNull(self):
-        return self._image is None or self._image.isNull()
+        return self._dataUrl is None and (self._image is None or self._image.isNull())
+
+    def loadFromData(self, data, *args):
+        """Keep a picture given as the bytes of an image file (SVG, PNG, JPEG): the page draws it."""
+        import base64
+
+        data = bytes(data, "utf-8") if isinstance(data, str) else bytes(data)
+        start = data.lstrip()[:256].lower()
+        if start.startswith(b"\x89png"):
+            mime = "image/png"
+        elif start.startswith(b"\xff\xd8"):
+            mime = "image/jpeg"
+        elif b"<svg" in start or start.startswith(b"<?xml"):
+            mime = "image/svg+xml"
+        else:
+            return False
+        self._dataUrl = "data:%s;base64,%s" % (mime, base64.b64encode(data).decode("ascii"))
+        return True
+
+    def width(self):
+        return self._size[0]
+
+    def height(self):
+        return self._size[1]
+
+    def size(self):
+        return QSize(*self._size)
+
+    def _scaledTo(self, width, height):
+        pixmap = QPixmap(width, height)
+        pixmap._image, pixmap._dataUrl = self._image, self._dataUrl
+        return pixmap
+
+    def scaledToHeight(self, height, *args):
+        width = self._size[0] * height // self._size[1] if self._size[1] else height
+        return self._scaledTo(width, height)
+
+    def scaledToWidth(self, width, *args):
+        height = self._size[1] * width // self._size[0] if self._size[0] else width
+        return self._scaledTo(width, height)
 
     def scaled(self, *args):
         return self

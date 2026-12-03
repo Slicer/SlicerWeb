@@ -55,7 +55,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeyDown));
           @close="store.moduleFinderOpen = false" />
       </div>
     </div>
-    <div v-if="store.moduleHelpOpen" class="mx-2 mt-2 mb-1 rounded-md bg-card p-2" data-name="moduleHelp">
+    <div v-if="store.moduleHelpOpen && store.mainWindow.moduleHelpVisible" class="mx-2 mt-2 mb-1 rounded-md bg-card p-2" data-name="moduleHelp">
       <ModuleInformation v-if="help" :module="help" />
       <div v-else class="text-[12px] text-muted-foreground">
         Nothing is known about “{{ store.activeModule }}”: it is not one of the modules that are loaded.

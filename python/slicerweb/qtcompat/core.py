@@ -310,6 +310,11 @@ class QObject:
         self._parent = parent
         if parent is not None and self not in parent._children:
             parent._children.append(self)
+            # A parent that shows its children by itself, without a layout (a widget laid over the
+            # views, see qtcompat/mainwindow.py), is told of the new one
+            childAdded = getattr(parent, "_childAdded", None)
+            if childAdded is not None:
+                childAdded(self)
 
     def parent(self):
         return self._parent
@@ -470,11 +475,34 @@ class QObject:
         self.setParent(None)
         self.destroyed.emit()
 
+    # Event filters. The browser's events do not go through Qt, so a filter sees only the events
+    # that an object here sends itself (_sendEvent): the resize of a part of the page that widgets
+    # are laid over, for one, which is how such a widget keeps its place (qtcompat/mainwindow.py).
     def installEventFilter(self, obj):
-        pass
+        filters = self.__dict__.setdefault("_eventFilters", [])
+        if obj is not None and obj not in filters:
+            filters.append(obj)
 
     def removeEventFilter(self, obj):
-        pass
+        filters = self.__dict__.get("_eventFilters", [])
+        if obj in filters:
+            filters.remove(obj)
+
+    def _sendEvent(self, event):
+        """Give an event to the object's event filters (the last one installed first, as in Qt);
+        True if one of them took it."""
+        for eventFilter in reversed(list(self.__dict__.get("_eventFilters", []))):
+            handler = getattr(eventFilter, "eventFilter", None)
+            if handler is None:
+                continue
+            try:
+                if handler(self, event):
+                    return True
+            except Exception:
+                import logging
+
+                logging.getLogger("slicerweb.qt").exception("Error in an event filter of %s", type(self).__name__)
+        return False
 
     def tr(self, text, *args):
         return text

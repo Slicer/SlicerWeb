@@ -238,6 +238,25 @@ class qSlicerSubjectHierarchyPluginHandler:
 
         return slicer.vtkMRMLSubjectHierarchyNode.GetSubjectHierarchyNode(slicer.mrmlScene)
 
+    def pluginLogic(self):
+        """The logic of the plugins (qSlicerSubjectHierarchyPluginLogic), of which a module sets
+        which context menu actions the views may show."""
+        if getattr(self, "_pluginLogic", None) is None:
+            self._pluginLogic = qSlicerSubjectHierarchyPluginLogic()
+        return self._pluginLogic
+
+
+class qSlicerSubjectHierarchyPluginLogic:
+    """What a module sets of the subject hierarchy plugins: the names of the context menu actions
+    that are allowed in the views (none listed: all of them). They are kept; the views of the page
+    have a menu of their own."""
+
+    def __init__(self):
+        self.allowedViewContextMenuActionNames = []
+
+    def setAllowedViewContextMenuActionNames(self, names):
+        self.allowedViewContextMenuActionNames = list(names)
+
 
 class qSlicerSubjectHierarchyScriptedPlugin:
     """Python-implemented subject hierarchy plugin adaptor (qSlicerSubjectHierarchyScriptedPlugin):

@@ -71,7 +71,7 @@ function step(direction: number) {
       @click="recentOpen = !recentOpen; store.moduleFinderOpen = false">
       <List :size="14" />
     </button>
-    <button type="button" class="flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-highlight"
+    <button v-if="store.mainWindow.moduleHelpVisible" type="button" class="flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-highlight"
       title="Help and acknowledgment" data-name="moduleHelp"
       @click="store.moduleHelpOpen = !store.moduleHelpOpen">
       <Info :size="14" />

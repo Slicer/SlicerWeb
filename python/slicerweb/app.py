@@ -103,6 +103,10 @@ class SlicerWebApplication:
         from . import qtcompat
 
         qtcompat.install_slicer_widgets()
+        # The Data Probe module of the desktop application, which a module asks for its information
+        # widget (slicer.modules.DataProbeInstance.infoWidget): the page has none
+        if not hasattr(slicer.modules, "DataProbeInstance"):
+            slicer.modules.DataProbeInstance = type("DataProbeInstance", (), {"infoWidget": None})()
 
         from . import cli_modules, downloads, packages
 
@@ -325,7 +329,43 @@ class SlicerWebApplication:
         return self._settings
 
     def mainWindow(self):
-        return None
+        """The stand-in of the application's main window (qtcompat/mainwindow.py): what a module
+        hides, shows and lays widgets over through it are the parts of the page."""
+        from .qtcompat import mainwindow
+
+        return mainwindow.mainWindow()
+
+    # The application's style sheet and palette. The page has its own style; they are kept, and the
+    # palette's colors are given to the widgets that a module lays over the views (the buttons of
+    # SlicerHeart's SimplifiedViewer), which are the module's own look.
+    def setStyleSheet(self, styleSheet):
+        self._styleSheet = str(styleSheet or "")
+
+    def styleSheet(self):
+        return getattr(self, "_styleSheet", "")
+
+    def setPalette(self, palette):
+        from .qtcompat import dom
+        from .qtcompat.types import QPalette
+
+        self._palette = QPalette(palette)
+        document = getattr(dom, "_document", None)
+        if document is None:
+            return
+        style = document.documentElement.style
+        for name, role in (("--sw-qt-button", QPalette.Button), ("--sw-qt-button-text", QPalette.ButtonText),
+                           ("--sw-qt-highlight", QPalette.Highlight), ("--sw-qt-window", QPalette.Window),
+                           ("--sw-qt-text", QPalette.Text), ("--sw-qt-dark", QPalette.Dark), ("--sw-qt-mid", QPalette.Mid)):
+            color = self._palette._colors.get(role)
+            if color is None:
+                style.removeProperty(name)
+            else:
+                style.setProperty(name, color.name())
+
+    def palette(self):
+        from .qtcompat.types import QPalette
+
+        return QPalette(getattr(self, "_palette", None) or QPalette())
 
     def screens(self):
         """qSlicerApplication::screens(): the displays the application is shown on.
@@ -492,8 +532,8 @@ class SlicerWebApplication:
                 logger.exception("Error in startupCompleted() handler %s", getattr(slot, "__qualname__", slot))
 
     def topLevelWidgets(self):
-        """No Qt main window in the browser (slicer.util.mainWindow() returns None)."""
-        return []
+        """The main window (slicer.util.mainWindow() looks for it here by its name)."""
+        return [self.mainWindow()]
 
     # Mouse cursor of long operations (qSlicerApplication): the page shows its own busy indicator
     def setOverrideCursor(self, cursor=None):

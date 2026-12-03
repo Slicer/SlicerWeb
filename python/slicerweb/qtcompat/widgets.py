@@ -298,6 +298,13 @@ class QWidget(QObject):
     def windowTitle(self):
         return self._windowTitle
 
+    def windowFlags(self):
+        return getattr(self, "_windowFlags", 0)
+
+    def setWindowFlags(self, flags):
+        """Kept: the page has no windows of its own for a widget to be one of."""
+        self._windowFlags = int(flags)
+
     def setStyleSheet(self, sheet):
         self._styleSheet = sheet
 
@@ -313,6 +320,93 @@ class QWidget(QObject):
     setSizePolicy = resize = move = setGeometry = setContentsMargins = setFocusPolicy = _noop
     setFocus = raise_ = activateWindow = update = repaint = adjustSize = setAttribute = _noop
     setContextMenuPolicy = setMouseTracking = setAutoFillBackground = setPalette = _noop
+
+    # --- geometry of a widget that is laid over the page
+    # A module panel is laid out by the page, so sizes and places asked for there are ignored. A
+    # widget that a module lays over the views or over a view - a child of the main window's central
+    # widget, or of a view (qtcompat/mainwindow.py) - is placed and sized as it asks: move() puts it
+    # in its parent, a fixed size is the size it has.
+    def setParent(self, parent):
+        super().setParent(parent)
+        self._applyLaidOverGeometry()
+
+    def _laidOver(self):
+        """Whether the widget is in a tree of widgets laid over the page."""
+        widget = self
+        while widget is not None:
+            if getattr(widget, "_laysChildrenOverPage", False):
+                return True
+            widget = widget.parent() if isinstance(widget, QObject) else None
+        return False
+
+    def _applyLaidOverGeometry(self):
+        """Give the element the fixed size that was asked for, also to the widgets in this one."""
+        if not self._laidOver():
+            return
+        for widget in [self] + [w for w in self.findChildren(QWidget)]:
+            width, height = getattr(widget, "_fixedWidth", None), getattr(widget, "_fixedHeight", None)
+            try:
+                style = widget._el.style
+                if width is not None:
+                    style.width = style.minWidth = style.maxWidth = f"{int(width)}px"
+                if height is not None:
+                    style.height = style.minHeight = style.maxHeight = f"{int(height)}px"
+                if width is not None or height is not None:
+                    style.flex = "none"
+            except Exception:
+                pass
+
+    def setFixedWidth(self, width):
+        self._fixedWidth = width
+        self._applyLaidOverGeometry()
+
+    def setFixedHeight(self, height):
+        self._fixedHeight = height
+        self._applyLaidOverGeometry()
+
+    def setFixedSize(self, *args):
+        """setFixedSize(width, height) or setFixedSize(QSize)."""
+        if len(args) == 1:
+            self._fixedWidth, self._fixedHeight = args[0].width(), args[0].height()
+        elif len(args) >= 2:
+            self._fixedWidth, self._fixedHeight = args[0], args[1]
+        self._applyLaidOverGeometry()
+
+    def move(self, *args):
+        """move(x, y) or move(QPoint): the place of the widget in its parent, for one laid over the page."""
+        x, y = (args[0].x(), args[0].y()) if len(args) == 1 else (args[0], args[1])
+        self._pos = (int(x), int(y))
+        if getattr(self.parent(), "_laysChildrenOverPage", False):
+            try:
+                self._el.style.left, self._el.style.top = f"{int(x)}px", f"{int(y)}px"
+            except Exception:
+                pass
+
+    @property
+    def pos(self):
+        from .types import QPoint
+
+        return QPoint(*getattr(self, "_pos", (0, 0)))
+
+    @property
+    def rect(self):
+        """The widget's rectangle in its own coordinates (a Qt property: widget.rect). A widget of a
+        fixed size has that size also while the page has not drawn it yet."""
+        from .types import QRect
+
+        width, height = self._pageSize()
+        fixedWidth, fixedHeight = getattr(self, "_fixedWidth", None), getattr(self, "_fixedHeight", None)
+        return QRect(0, 0, int(fixedWidth) if fixedWidth is not None else width,
+                     int(fixedHeight) if fixedHeight is not None else height)
+
+    def geometry(self):
+        from .types import QRect
+
+        rect = self.rect
+        return QRect(*getattr(self, "_pos", (0, 0)), rect.width(), rect.height())
+
+    def resizeEvent(self, event):
+        """Nothing to do: the page sizes what is in the widget."""
 
     def setMRMLScene(self, scene):
         self._mrmlScene = scene
@@ -422,6 +516,7 @@ class QLayout(QObject):
     def _setParentWidget(self, widget):
         self._parentWidget = widget
         self.setParent(widget)
+        self._applyLaidOverSpacing()
         for item in self._items:
             if isinstance(item, QWidget):
                 item.setParent(widget)
@@ -497,7 +592,22 @@ class QLayout(QObject):
             self.addStretch()
 
     def setSpacing(self, spacing):
-        pass
+        """Kept. The page spaces what is in a module panel; in a widget that is laid over the page
+        (QWidget._laidOver) the spacing is the one asked for, as its size is."""
+        self._spacing = spacing
+        self._applyLaidOverSpacing()
+
+    def spacing(self):
+        return getattr(self, "_spacing", 6)
+
+    def _applyLaidOverSpacing(self):
+        spacing, widget = getattr(self, "_spacing", None), self._parentWidget
+        if spacing is None or widget is None or not widget._laidOver():
+            return
+        try:
+            self._el.style.gap = f"{int(spacing)}px"
+        except Exception:
+            pass
 
     def setContentsMargins(self, *args):
         pass
@@ -750,6 +860,11 @@ class QAbstractButton(_ElementWidget):
     _toggledByClick = False
 
     def _onClicked(self, checked=False):
+        # A button whose press shows its menu (QToolButton.InstantPopup) shows it, and is not clicked
+        menu = getattr(self, "_menu", None)
+        if menu is not None and getattr(self, "_popupMode", None) == QToolButton.InstantPopup and hasattr(menu, "_showUnder"):
+            menu._showUnder(self)
+            return
         if self.checkable and not self._toggledByClick:
             QAbstractButton.checked.set_silently(self, bool(checked))
             dom.set_prop(self._el, "checked", self.checked)
@@ -804,13 +919,21 @@ class QAbstractButton(_ElementWidget):
         """Show the icon of the button (a module resource file, or a Slicer application icon)."""
         from . import icons
 
+        self._icon = icon
         path = getattr(icon, "_path", icon if isinstance(icon, str) else None)
-        dom.set_prop(self._el, "icon", icons.icon_url(path))
+        # (an icon of a picture that a module loaded from data is shown from that data)
+        dom.set_prop(self._el, "icon", getattr(icon, "_url", None) or icons.icon_url(path))
 
     def setIconSize(self, size):
+        self._iconSize = size
         width = getattr(size, "width", None)
         if callable(width) and int(width()) > 0:
             dom.set_prop(self._el, "iconSize", int(width()))
+
+    # Qt properties, which a module also assigns (button.icon = qt.QIcon(path)) instead of calling
+    # the setters
+    icon = property(lambda self: getattr(self, "_icon", None), lambda self, value: self.setIcon(value))
+    iconSize = property(lambda self: getattr(self, "_iconSize", None), lambda self, value: self.setIconSize(value))
 
     def setShortcut(self, s):
         pass
@@ -830,7 +953,10 @@ class QAbstractButton(_ElementWidget):
         return getattr(self, "_menu", None)
 
     def setPopupMode(self, mode):
-        pass
+        self._popupMode = mode
+
+    def popupMode(self):
+        return getattr(self, "_popupMode", 0)
 
     def setToolButtonStyle(self, style):
         pass
@@ -1897,6 +2023,41 @@ class QMainWindow(QWidget):
     pass
 
 
+class QToolBar(QWidget):
+    """A toolbar. The page has its own; this is what a module finds of one (qtcompat/mainwindow.py)."""
+
+
+class QMenuBar(QWidget):
+    pass
+
+
+class QStatusBar(QWidget):
+    def showMessage(self, message, timeout=0):
+        self._message = str(message)
+
+    def clearMessage(self):
+        self._message = ""
+
+    def currentMessage(self):
+        return getattr(self, "_message", "")
+
+
+class QDockWidget(QWidget):
+    LeftDockWidgetArea, RightDockWidgetArea, TopDockWidgetArea, BottomDockWidgetArea = 1, 2, 4, 8
+
+    def setTitleBarWidget(self, widget):
+        self._titleBarWidget = widget
+
+    def titleBarWidget(self):
+        return getattr(self, "_titleBarWidget", None)
+
+    def setWidget(self, widget):
+        self._widget = widget
+
+    def widget(self):
+        return getattr(self, "_widget", None)
+
+
 class QMenu(QWidget):
     triggered = Signal("triggered(QAction*)")
     aboutToShow = Signal("aboutToShow()")
@@ -1905,6 +2066,66 @@ class QMenu(QWidget):
         parent = next((a for a in args if isinstance(a, QWidget)), None)
         super().__init__(parent)
         self._actions = []
+        self._popup = None
+
+    # A menu that is the menu of a button (QToolButton.setMenu) is shown under the button: the
+    # actions that are visible, a check mark at the checked ones. Choosing one triggers it.
+    def _showUnder(self, button):
+        if self._popup is not None:
+            self._closePopup()
+            return
+        document = getattr(dom, "_document", None)
+        if document is None:
+            return
+        self.aboutToShow.emit()
+        popup = document.createElement("div")
+        popup.className = "sw-qmenu-popup"
+        self._popup, self._popupProxies = popup, []
+        for action in self._actions:
+            if not getattr(action, "visible", True):
+                continue
+            item = document.createElement("button")
+            item.type = "button"
+            item.className = "sw-qmenu-item"
+            item.disabled = not getattr(action, "enabled", True)
+            item.title = getattr(action, "toolTip", "") or ""
+            item.textContent = ("✓ " if getattr(action, "checked", False) else "") + str(action.text)
+            proxy = dom.proxy(lambda event, action=action: self._choose(action))
+            item.addEventListener("click", proxy)
+            self._popupProxies.append(proxy)
+            popup.appendChild(item)
+        try:
+            rect = button._el.getBoundingClientRect()
+            popup.style.left, popup.style.top = f"{float(rect.left)}px", f"{float(rect.bottom) + 2}px"
+        except Exception:
+            pass
+        document.body.appendChild(popup)
+
+        def pointerDown(event):
+            # a press anywhere else puts the menu away (a press in it is the choice being made)
+            if self._popup is not None and not self._popup.contains(event.target) and not button._el.contains(event.target):
+                self._closePopup()
+
+        self._outsideProxy = dom.proxy(pointerDown)
+        document.addEventListener("pointerdown", self._outsideProxy, True)
+
+    def _choose(self, action):
+        self._closePopup()
+        action.trigger()
+        self.triggered.emit(action)
+
+    def _closePopup(self):
+        popup, self._popup = self._popup, None
+        if popup is None:
+            return
+        try:
+            popup.remove()
+            dom._document.removeEventListener("pointerdown", self._outsideProxy, True)
+            for proxy in self._popupProxies + [self._outsideProxy]:
+                proxy.destroy()
+        except Exception:
+            pass
+        self._popupProxies = []
 
     def addAction(self, action, *args):
         if isinstance(action, str):

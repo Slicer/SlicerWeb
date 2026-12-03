@@ -119,6 +119,15 @@ covers the independent-component and label-map paths. Both are covered by
   command line parser of each is a generated file that is kept in the tree and checked against the
   module's XML (the build now has GenerateCLP for the machine doing the build, which the CLI
   modules of extensions are built with, so these could be generated as well).
+- The main window that a module finds (`slicer.util.mainWindow()`) stands for the parts of the
+  page, not for a Qt window: its toolbars and menu bar are the page's toolbar (hidden together, and
+  the Data panel with them), its module panel dock widget is the module panel, and it has no menus
+  or toolbars for a module to add its own actions to. A widget laid over the views is placed and
+  sized as the module asks, but the application's style sheet is not applied to it - it gets the
+  button colors of the application's palette instead. A view's slice offset slider cannot be
+  turned upright, so a view whose controller bar a module hides has no slider.
+  A subject hierarchy tree inside a module's panel (qMRMLSubjectHierarchyTreeView) is still not
+  drawn: SlicerHeart's Simplified Viewer makes its measurements, but does not list them.
 - The CLI modules of extensions are built from their own C++, as libraries that the application
   loads and calls (`cmake/SlicerWebMacroBuildCLI.cmake`, `docs/extensions.md`): they have their
   panel and run in a worker from it, and `slicer.cli.run()` runs them in the page. A module that

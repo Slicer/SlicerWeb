@@ -434,6 +434,8 @@ async function resetView() {
 }
 
 const maximized = computed(() => store.layout.maximized === props.view.layoutName);
+// A module may hide the controller bar of a view (qMRMLSliceWidget.sliceController().setVisible)
+const controllerHidden = computed(() => !!store.viewControllersHidden[props.view.layoutName ?? ""]);
 
 /** Show this view alone; when it is already maximized, restore the layout. */
 async function maximize() {
@@ -452,7 +454,7 @@ const offsetText = computed(() => (slice.offset !== undefined ? `${slice.offset.
     @pointerdown="store.activeView = view.layoutName ?? ''">
     <!-- Slice / 3D view controller bar (Slicer's colored view controller, OHIF styling) -->
     <!-- the bar keeps its buttons where the cell lets the pointer through to the shared canvas -->
-    <div v-if="!isTable && !isPlot" class="flex h-[26px] shrink-0 items-center gap-1.5 border-b border-input/40 bg-card px-1.5 text-[12px]"
+    <div v-if="!isTable && !isPlot && !controllerHidden" class="flex h-[26px] shrink-0 items-center gap-1.5 border-b border-input/40 bg-card px-1.5 text-[12px]"
       :class="{ 'pointer-events-auto': sharedRendering }">
       <PopupMenu v-if="isSlice || isThreeD">
         <template #trigger="{ open, toggle }">
@@ -519,6 +521,9 @@ const offsetText = computed(() => (slice.offset !== undefined ? `${slice.offset.
       <div v-else class="flex h-full items-center justify-center text-[12px] text-muted-foreground">
         {{ view.className }} is shown in the module panel
       </div>
+      <!-- What a module lays over the view (a child widget of the view, in Python) is put here
+           (slicerweb/qtcompat/mainwindow.py) -->
+      <div v-if="isSlice || isThreeD" :data-view-overlay="view.layoutName" class="pointer-events-none absolute inset-0 z-10" />
       <TouchMagnifier :canvas="viewCanvas" :position="magnifierPosition" :bounds="magnifierBounds" :render="renderView" :offset="magnifierOffset" />
     </div>
   </div>

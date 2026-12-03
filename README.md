@@ -31,7 +31,11 @@ another layout; all the arguments are listed in [docs/embedding.md](docs/embeddi
 - **Modules**: Volumes, Models, Markups, Segmentations, Segment Editor, Volume Rendering,
   Transforms, Crop Volume, Colors, Terminologies, Tables, Plots, Sequences, Scene Views, Texts and
   Data, each with a web GUI over the module's own logic. Python scripted modules run through a
-  `qt`/`ctk` compatibility layer, including their `.ui` files.
+  `qt`/`ctk` compatibility layer, including their `.ui` files. A module that makes an interface of
+  its own out of the application does so here too: `slicer.util.mainWindow()` is a stand-in whose
+  toolbars, menu bar and module panel are the page's, and widgets that the module lays over the
+  views - children of the main window's central widget or of a view - are drawn there
+  (`python/slicerweb/qtcompat/mainwindow.py`; SlicerHeart's Simplified Viewer).
 - **CLI modules**: a program cannot be started from a page, so a CLI module is its own C++ called
   as a library through `vtkSlicerCLIModuleLogic` - one of Slicer's compiled in, or one of an
   extension, built from the extension's sources and loaded from its library - or a Python

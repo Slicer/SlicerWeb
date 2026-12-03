@@ -42,6 +42,11 @@ function scheduleSubjectHierarchyRefresh() {
   shTimer = window.setTimeout(refreshSubjectHierarchy, 50);
 }
 events.on("scene-changed", scheduleSubjectHierarchyRefresh);
+// What a module shows and hides of the application through its main window, and of a view
+events.on<Partial<typeof store.mainWindow>>("main-window", (state) => Object.assign(store.mainWindow, state));
+events.on<{ layoutName: string; controllerVisible: boolean }>("view-widget", ({ layoutName, controllerVisible }) => {
+  store.viewControllersHidden[layoutName] = !controllerVisible;
+});
 // A module selected from Python (slicer.util.selectModule): it has been entered there already
 events.on<{ name: string }>("select-module", ({ name }) => openModule(name));
 // A node opened in its module from Python (slicer.app.openNodeModule), a segment with it
@@ -331,12 +336,19 @@ watchEffect(() => {
 // The log window covers the views and the panels on a small screen (a phone, upright or sideways): a
 // strip below the views would show a few words of a message, with its buttons in the way
 const logWindowFills = computed(() => windowSize.value.width < 768 || windowSize.value.height < 600);
+// The toolbar is there while a module has not hidden both the toolbars and the menu bar, and the
+// Data panel while it has not hidden the toolbars (desktop Slicer has no panel of its own for the
+// data: a module that hides the application's controls leaves the views and what it shows itself).
+// A module panel without its title bar has nothing to open it again with, so it is open.
+const headerVisible = computed(() => store.mainWindow.toolBarsVisible || store.mainWindow.menuBarVisible);
+const dataPanelVisible = computed(() => store.mainWindow.toolBarsVisible);
+const modulePanelOpen = computed(() => store.rightPanelOpen || !store.mainWindow.modulePanelTitleVisible);
 const panelsOverlay = computed(() => {
   // a phone held upright: always over the views, whose width is little enough already
   if (store.panelButtons) return true;
   const rail = RAIL;
-  const left = store.leftPanelOpen ? store.leftPanelWidth : rail;
-  const right = store.rightPanelOpen ? store.rightPanelWidth : rail;
+  const left = !dataPanelVisible.value ? 0 : store.leftPanelOpen ? store.leftPanelWidth : rail;
+  const right = !store.mainWindow.modulePanelVisible ? 0 : modulePanelOpen.value ? store.rightPanelWidth : rail;
   return shellWidth.value - left - right < shellWidth.value * 0.25;
 });
 
@@ -413,20 +425,24 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onWindowShortcut, { 
 
 <template>
   <div class="flex h-full flex-col bg-background text-foreground select-none">
-    <ViewerHeader />
-    <div ref="shell" class="relative flex min-h-0 flex-1 flex-row overflow-hidden" style="height: calc(100vh - 52px)">
-      <SidePanel side="left" :open="store.leftPanelOpen" :overlay="panelsOverlay" :no-strip="store.panelButtons" @toggle="store.leftPanelOpen = !store.leftPanelOpen" :disabled="store.status !== 'ready'"
+    <ViewerHeader v-if="headerVisible" />
+    <div ref="shell" class="relative flex min-h-0 flex-1 flex-row overflow-hidden" :style="{ height: headerVisible ? 'calc(100vh - 52px)' : '100vh' }">
+      <SidePanel v-if="dataPanelVisible" side="left" :open="store.leftPanelOpen" :overlay="panelsOverlay" :no-strip="store.panelButtons" @toggle="store.leftPanelOpen = !store.leftPanelOpen" :disabled="store.status !== 'ready'"
         :tabs="[{ id: 'data', label: 'Data' }]">
         <DataPanel />
       </SidePanel>
       <main class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
         <ViewportGrid :key="`${store.settings['Rendering/SharedWebGLContext'] ? 'shared' : 'own'}-${store.settings['Rendering/MaximumPixelRatio']}`" v-if="store.status === 'ready'" :node="store.layout.description" class="min-h-0 flex-1" />
         <LoadingScreen v-else />
+        <!-- The main window's central widget, as a module finds it in Python: what the module lays
+             over the views is put here (slicerweb/qtcompat/mainwindow.py) -->
+        <div data-name="mainWindowCentralWidget" class="pointer-events-none absolute inset-0 z-20" />
         <ActivityIndicator />
         <LogWindow v-if="store.logWindowOpen && !logWindowFills" />
         <PythonConsole v-if="appConfig.features.pythonConsole && store.pythonConsoleOpen" />
       </main>
-      <SidePanel side="right" :open="store.rightPanelOpen" :overlay="panelsOverlay" :no-strip="store.panelButtons" @toggle="store.rightPanelOpen = !store.rightPanelOpen" :disabled="store.status !== 'ready'"
+      <SidePanel v-if="store.mainWindow.modulePanelVisible" side="right" :open="modulePanelOpen" :overlay="panelsOverlay && store.mainWindow.modulePanelTitleVisible"
+        :no-header="!store.mainWindow.modulePanelTitleVisible" :no-strip="store.panelButtons" @toggle="store.rightPanelOpen = !store.rightPanelOpen" :disabled="store.status !== 'ready'"
         :tabs="[{ id: 'modules', label: 'Modules' }]">
         <template #header><ModuleTitleBar /></template>
         <ModulePanel />

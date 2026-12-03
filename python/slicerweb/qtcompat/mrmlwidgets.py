@@ -1039,9 +1039,9 @@ class qSlicerMarkupsPlaceWidget(QWidget):
         layout.addWidget(self._colorButton)
         # The "..." button that opens the menu of the actions below on the desktop (modules hide it
         # by findChild(..., "MoreButton")); hidden here until a button can show a menu.
-        from .widgets import QMenu
+        from .widgets import QMenu, QToolButton
 
-        self._moreButton = QPushButton("...", self)
+        self._moreButton = QToolButton("...", self)   # a QToolButton on the desktop, found as one
         self._moreButton.setObjectName("MoreButton")
         self._moreButton.setMenu(QMenu(self._moreButton))
         self._moreButton.setVisible(False)
@@ -1697,7 +1697,16 @@ class qMRMLSubjectHierarchyTreeView(QWidget):
         pass
 
 
-class qMRMLThreeDWidget(QWidget):
+class _LayoutViewWidgetType(type):
+    """The type of qMRMLSliceWidget and qMRMLThreeDWidget: the widgets of the layout's views
+    (slicerweb/layout.py) are instances of them too, as a module tells the kinds of views apart
+    with isinstance(viewWidget, slicer.qMRMLSliceWidget)."""
+
+    def __instancecheck__(cls, instance):
+        return type.__instancecheck__(cls, instance) or getattr(type(instance), "_standsFor", None) == cls.__name__
+
+
+class qMRMLThreeDWidget(QWidget, metaclass=_LayoutViewWidgetType):
     """A 3D view of its own, for a view node the module makes (Baffle Planner renders a flattened
     model in one and captures it into an image to print). The view is a browser view like those of
     the layout, drawn on a canvas inside the widget; a widget that is not placed in the page is kept
@@ -1790,7 +1799,7 @@ class qMRMLThreeDWidget(QWidget):
                 self._el.removeChild(self._el.firstChild)
 
 
-class qMRMLSliceWidget(QWidget):
+class qMRMLSliceWidget(QWidget, metaclass=_LayoutViewWidgetType):
     pass
 
 
@@ -1861,8 +1870,16 @@ class qMRMLSequenceBrowserPlayWidget(_SequenceBrowserNodeWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
+        class GlyphButton(QPushButton):
+            """A button that shows a character until a module gives it an icon of its own."""
+
+            def setIcon(self, icon):
+                super().setIcon(icon)
+                if icon is not None and not (hasattr(icon, "isNull") and icon.isNull()):
+                    self.text = ""
+
         def button(name, text, toolTip, slot, checkable=False):
-            widget = QPushButton(text, self)
+            widget = GlyphButton(text, self)
             widget.setObjectName(name)
             widget.setToolTip(toolTip)
             widget.setCheckable(checkable)
