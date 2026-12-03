@@ -233,7 +233,9 @@ await page.waitForTimeout(2000);
 const translucentLabelmap = await colorAtWorld(sphere1Center);
 check("a translucent segment blends with what is behind it, as its closed surface does", near3(translucentLabelmap, translucentClosed, 40),
   `${translucentLabelmap} vs ${translucentClosed}`);
-check("one GPU surface actor for the opaque segments and one for the translucent one", Number(await value(mapperCount)) === 2, await value(mapperCount));
+// (each segment's opacity is in the palette of the layer's one mapper, which draws in both the opaque and the translucent pass)
+check("still one GPU surface actor per labelmap layer, for its opaque and translucent segments",
+  Number(await value(mapperCount)) === Number(await value(`slicer.util.getNode("seg").GetSegmentation().GetNumberOfLayers()`)), await value(mapperCount));
 await exec(`(lambda s: s.GetDisplayNode().SetSegmentOpacity3D(s.GetSegmentation().GetSegmentIdBySegmentName("sphere1"), 1.0))(slicer.util.getNode("seg"))`);
 
 // Clipping by the red slice plane, with caps
